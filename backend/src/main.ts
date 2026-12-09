@@ -9,7 +9,7 @@ async function bootstrap() {
   const rawOrigins = process.env.FRONTEND_URL || 'http://localhost:5173';
   const allowedOrigins = rawOrigins
     .split(',')
-    .map((o) => o.trim())
+    .map((o) => o.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
   app.enableCors({
