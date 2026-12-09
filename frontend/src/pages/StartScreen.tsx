@@ -17,11 +17,13 @@ import {
   Lock,
   Skull,
   Flame,
+  BookOpen,
 } from 'lucide-react';
 import { gameApi } from '../api/gameApi';
 import { useGameStore } from '../store/useGameStore';
 import { DifficultyMode, RolledCharacter, WorldId } from '../types/game';
 import { AudioToggle } from '../components/AudioToggle';
+import { HowToPlayModal } from '../components/HowToPlayModal';
 import { sfx } from '../utils/soundEffects';
 
 const WORLD_CARDS: {
@@ -85,6 +87,7 @@ export function StartScreen() {
   const [playerName, setPlayerName] = useState('');
   const [character, setCharacter] = useState<RolledCharacter | null>(null);
   const [isRollingChar, setIsRollingChar] = useState(false);
+  const [showRules, setShowRules] = useState(false);
 
   useEffect(() => {
     fetchSaves();
@@ -131,6 +134,7 @@ export function StartScreen() {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#09090b] text-zinc-100">
+      <HowToPlayModal isOpen={showRules} onClose={() => setShowRules(false)} />
       {/* Ambient Background Glow */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-violet-600/15 blur-[120px]" />
@@ -148,7 +152,20 @@ export function StartScreen() {
               CHRONO
             </span>
           </div>
-          <AudioToggle />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                sfx.playClick();
+                setShowRules(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/35 bg-violet-500/15 px-3 py-1.5 text-xs font-medium text-violet-200 backdrop-blur-md transition hover:border-violet-400/70 hover:bg-violet-500/25 cursor-pointer"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>Luật chơi</span>
+            </button>
+            <AudioToggle />
+          </div>
         </header>
 
         {/* Hero Title */}

@@ -16,6 +16,7 @@ import {
   MessageSquareQuote,
   RotateCcw,
   Timer,
+  BookOpen,
 } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { StoryBanner } from '../components/StoryBanner';
@@ -23,6 +24,7 @@ import { StatusSidebar } from '../components/StatusSidebar';
 import { DiceRoller } from '../components/DiceRoller';
 import { ChoiceCards } from '../components/ChoiceCards';
 import { AudioToggle } from '../components/AudioToggle';
+import { HowToPlayModal } from '../components/HowToPlayModal';
 import {
   SkillCheckModal,
   SkillCheckOutcome,
@@ -63,6 +65,7 @@ export function GameScreen() {
     null,
   );
   const [panicSeconds, setPanicSeconds] = useState<number>(15);
+  const [showRules, setShowRules] = useState(false);
 
   const fullText = latestTurn?.narrative ?? '';
   const spokenText = latestTurn?.npcDialogue
@@ -95,13 +98,14 @@ export function GameScreen() {
     return () => window.clearTimeout(timer);
   }, [fullText, displayedChars]);
 
-  // 15-second Panic Timer during DANGER mood
+  // 15-second Panic Timer during DANGER mood (pauses when viewing rules or QTE)
   const isPanicActive =
     Boolean(session) &&
     !session?.isCompleted &&
     latestTurn?.mood === 'DANGER' &&
     !isSubmittingAction &&
-    !pendingSkill;
+    !pendingSkill &&
+    !showRules;
 
   useEffect(() => {
     if (!isPanicActive) return;
@@ -173,6 +177,7 @@ export function GameScreen() {
 
   return (
     <div className="relative min-h-screen bg-[#09090b] text-zinc-100">
+      <HowToPlayModal isOpen={showRules} onClose={() => setShowRules(false)} />
       {/* Interactive 3-second Skill Check QTE Modal */}
       {pendingSkill && (
         <SkillCheckModal
@@ -208,6 +213,15 @@ export function GameScreen() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowRules(true)}
+              title="Xem luật chơi & hướng dẫn"
+              className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/35 bg-violet-500/15 px-3 py-1.5 text-xs font-medium text-violet-200 backdrop-blur-md transition hover:border-violet-400/70 hover:bg-violet-500/25 cursor-pointer"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Luật chơi</span>
+            </button>
             {voiceNarrator.isSupported() && (
               <button
                 type="button"
