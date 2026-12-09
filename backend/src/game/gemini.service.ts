@@ -72,7 +72,12 @@ const GAME_TURN_JSON_SCHEMA = {
     narrative: {
       type: 'string',
       description:
-        'Đoạn dẫn chuyện tiếng Việt cô đọng, điện ảnh, giàu nhịp điệu (80-130 từ), chia 2-3 đoạn ngắn rõ ràng.',
+        'Đoạn mô tả bối cảnh tiếng Việt cực kỳ cô đọng, nhịp nhanh (45-75 từ, 2-3 câu ngắn gọn, không lan man).',
+    },
+    npcDialogue: {
+      type: ['string', 'null'],
+      description:
+        '1 câu thoại trực tiếp đầy cá tính của NPC đang có mặt (không cần dấu ngoặc kép), hoặc null nếu không có NPC.',
     },
     imagePrompt: {
       type: 'string',
@@ -230,7 +235,7 @@ BẮT ĐẦU PHIÊN CHƠI MỚI (LƯỢT 1 - HỒI 1):
 - Điểm yếu (Flaw): ${input.flaw}
 - Túi đồ khởi đầu: ${input.inventory.join(', ')}
 
-Hãy viết phân cảnh mở đầu cô đọng, giàu hình ảnh (80-130 từ, 2-3 đoạn ngắn), đặt ngay tình huống kịch tính đầu tiên của Hồi 1, lồng ghép Xuất thân và Vật phẩm khởi đầu.
+Hãy viết phân cảnh mở đầu thật sắc gọn, nhịp nhanh (45-75 từ, 2-3 câu ngắn) kèm 1 câu thoại ngắn ấn tượng của NPC (nếu có trong \`npcDialogue\`), đặt ngay tình huống kịch tính đầu tiên của Hồi 1, lồng ghép Xuất thân và Vật phẩm khởi đầu.
 Đặt hpChange = 0, sanityChange = 0, endingType = "NONE", currentAct = 1, và đưa ra 3-4 lựa chọn đa dạng mức rủi ro (LOW, MEDIUM, HIGH), trong đó có ít nhất 1 lựa chọn tận dụng vật phẩm khởi đầu.
 `.trim();
 
@@ -305,7 +310,7 @@ HÀNH ĐỘNG LƯỢT ${input.turn}:
 ${sanityWarning}
 - ${milestoneBlock}
 
-Viết diễn biến lượt ${input.turn} thật cô đọng, sắc nét (80-130 từ, 2-3 đoạn ngắn), trả về đúng JSON Schema.
+Viết diễn biến lượt ${input.turn} cực kỳ cô đọng, nhịp nhanh (45-75 từ, 2-3 câu ngắn) kèm \`npcDialogue\` (nếu có NPC), trả về đúng JSON Schema.
 `.trim();
 
     return this.callGeminiWithRetry(
@@ -357,7 +362,7 @@ ${actsText}
 ${endingsText}
 
 QUY TẮC BẮT BUỘC:
-1. Viết bằng **tiếng Việt cô đọng, điện ảnh, nhịp nhanh** (**80–130 từ**, chia 2–3 đoạn ngắn gọn, dễ đọc và dễ nghe bằng giọng đọc TTS). Xưng hô "bạn".
+1. Viết bằng **tiếng Việt cực kỳ cô đọng, điện ảnh, nhịp nhanh** (**45–75 từ**, chỉ 2–3 câu ngắn gọn để người chơi đọc trong 5 giây và nghe TTS cực mượt). Khi có NPC, tách lời thoại trực tiếp vào trường \`npcDialogue\`. Xưng hô "bạn".
 2. \`imagePrompt\` PHẢI bằng **tiếng Anh** (20–35 từ), mô tả rõ góc máy, ánh sáng, bối cảnh, nhân vật/vật thể chính, TUYỆT ĐỐI không chứa chữ (no text).
 3. Tôn trọng tuyệt đối Class, Perk, Flaw, Túi đồ, ${config.threatLabel} và Kết quả D20.
 4. Khi phù hợp, tạo lựa chọn có \`requiredItem\` khớp tên vật phẩm trong túi đồ để người chơi được cộng +3 D20.
@@ -478,6 +483,10 @@ QUY TẮC BẮT BUỘC:
         typeof raw.narrative === 'string' && raw.narrative.trim()
           ? raw.narrative.trim()
           : 'Không gian đột nhiên tĩnh lặng đến rợn người. Bạn hít sâu, chuẩn bị cho bước đi tiếp theo.',
+      npcDialogue:
+        typeof raw.npcDialogue === 'string' && raw.npcDialogue.trim()
+          ? raw.npcDialogue.trim().replace(/^["«“]|["»”]$/g, '')
+          : null,
       imagePrompt:
         typeof raw.imagePrompt === 'string' && raw.imagePrompt.trim()
           ? raw.imagePrompt.trim()
@@ -525,7 +534,9 @@ QUY TẮC BẮT BUỘC:
     const isScifi = input.world === 'SCIFI';
     return isScifi
       ? {
-          narrative: `Mưa neon đổ xuống con hẻm Khu 7, Neo-Saigon 2099. ${input.playerName} siết chặt [${input.inventory[0]}] khi tiếng còi truy quét của Cảnh sát Cơ giới Aegis rít lên ngay đầu phố.\n\nCon chip trong túi áo bạn chợt phát xung tín hiệu dẫn tới "Lõi Ký Ức". Dưới mái hiên tối, một người đưa tin áo choàng đen ra hiệu cho bạn lại gần trước khi ánh đèn drone quét tới.`,
+          narrative: `Mưa neon đổ xuống hẻm Khu 7, Neo-Saigon 2099. ${input.playerName} siết chặt [${input.inventory[0]}] khi tiếng còi truy quét của Cảnh sát Cơ giới Aegis rít lên ngay đầu phố. Con chip trong túi áo bạn chợt phát xung tín hiệu dẫn tới "Lõi Ký Ức".`,
+          npcDialogue:
+            'Đừng đứng ngây ra đó! Drone quét tới trong 10 giây nữa — muốn sống thì theo tôi xuống GhostNet.',
           imagePrompt:
             'rainy cyberpunk alleyway in Neo-Saigon 2099, glowing neon reflections on wet asphalt, hovering police drone with red spotlight, hooded informant in shadows',
           location: 'Hẻm Neon Khu 7 - Tầng Hạ Lưu',
@@ -565,7 +576,9 @@ QUY TẮC BẮT BUỘC:
           endingType: 'NONE',
         }
       : {
-          narrative: `Đồng hồ vừa điểm 00:00. Tiếng chuông sắt cổ kính của Học viện Nhật Thực ngân vang lạnh gáy dù tháp đồng hồ đã ngừng chạy mười năm nay.\n\n${input.playerName} cầm [${input.inventory[0]}] bước ra hành lang Cánh Tây. Cầu thang lên tầng 4 trước mắt chìm trong sương xám đặc quánh, ngay dưới chân là quyển nhật ký cũ mở sẵn trang chữ mực đỏ.`,
+          narrative: `Đồng hồ vừa điểm 00:00, tiếng chuông sắt Học viện Nhật Thực ngân vang lạnh gáy. ${input.playerName} cầm [${input.inventory[0]}] bước ra hành lang Cánh Tây — cầu thang tầng 4 chìm trong sương xám, dưới chân là quyển nhật ký mực đỏ.`,
+          npcDialogue:
+            'Cậu vẫn còn nhớ tên mình chứ? Nếu đồng hồ điểm lần hai, hành lang này sẽ nuốt chửng cả hai ta.',
           imagePrompt:
             'eerie gothic boarding school hallway at midnight, flickering vintage lamps, thick grey mist swallowing the fourth floor staircase, old leather diary on floor',
           location: 'Hành Lang Cánh Tây - 00:00',

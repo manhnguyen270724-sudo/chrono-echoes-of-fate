@@ -63,9 +63,24 @@ export function StatusSidebar({ session, latestTurn }: StatusSidebarProps) {
               {session.characterClass}
             </p>
           </div>
-          <span className="rounded-lg border border-white/10 bg-zinc-950/80 px-2 py-1 font-mono-rpg text-[11px] font-semibold text-zinc-300">
-            Hồi {session.currentAct}/3
-          </span>
+          <div className="flex flex-col items-end gap-1">
+            <span className="rounded-lg border border-white/10 bg-zinc-950/80 px-2 py-1 font-mono-rpg text-[11px] font-semibold text-zinc-300">
+              Hồi {session.currentAct}/3
+            </span>
+            <div className="flex items-center gap-1">
+              {session.difficulty === 'NIGHTMARE' && (
+                <span className="rounded bg-rose-500/20 px-1.5 py-0.5 font-mono-rpg text-[9px] font-bold text-rose-300">
+                  ÁC MỘNG
+                </span>
+              )}
+              <span
+                title="Điểm Đảo Chiều (Reroll khi tung D20 thất bại)"
+                className="rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono-rpg text-[9px] font-bold text-cyan-300"
+              >
+                ⏳ Echo: {session.echoCharges}
+              </span>
+            </div>
+          </div>
         </div>
 
         <div className="mt-3 space-y-1.5 text-xs">

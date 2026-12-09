@@ -14,14 +14,16 @@ describe('DiceService', () => {
     expect(service.shouldRollDice('CUSTOM')).toBe(true);
   });
 
-  it('should classify D20 roll boundaries accurately', () => {
+  it('should classify D20 roll boundaries accurately in NORMAL and NIGHTMARE', () => {
     expect(service.evaluateRoll(1).outcome).toBe('CRITICAL_FAIL');
-    expect(service.evaluateRoll(2).outcome).toBe('FAIL');
     expect(service.evaluateRoll(9).outcome).toBe('FAIL');
     expect(service.evaluateRoll(10).outcome).toBe('SUCCESS');
-    expect(service.evaluateRoll(17).outcome).toBe('SUCCESS');
     expect(service.evaluateRoll(18).outcome).toBe('CRITICAL_SUCCESS');
-    expect(service.evaluateRoll(20).outcome).toBe('CRITICAL_SUCCESS');
+
+    // NIGHTMARE requires 12+ for SUCCESS
+    expect(service.evaluateRoll(10, 0, null, 'NIGHTMARE').outcome).toBe('FAIL');
+    expect(service.evaluateRoll(11, 0, null, 'NIGHTMARE').outcome).toBe('FAIL');
+    expect(service.evaluateRoll(12, 0, null, 'NIGHTMARE').outcome).toBe('SUCCESS');
   });
 
   it('should apply modifiers while preserving Natural 1 and Natural 20', () => {

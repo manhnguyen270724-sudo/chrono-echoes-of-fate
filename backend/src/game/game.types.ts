@@ -1,4 +1,5 @@
 export type WorldId = 'SCIFI' | 'SCHOOL';
+export type DifficultyMode = 'NORMAL' | 'NIGHTMARE';
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CUSTOM';
 export type ChoiceRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
 export type MoodType = 'CALM' | 'TENSE' | 'DANGER' | 'MYSTERY' | 'VICTORY';
@@ -21,6 +22,7 @@ export interface GameChoice {
 
 export interface GameTurnResponse {
   narrative: string;
+  npcDialogue?: string | null;
   imagePrompt: string;
   location: string;
   currentAct: 1 | 2 | 3;
@@ -60,6 +62,15 @@ export interface RolledCharacter {
   startingItem: string;
   perk: string;
   flaw: string;
+}
+
+export interface CodexEntry {
+  world: WorldId;
+  worldTitle: string;
+  endingType: Exclude<EndingType, 'NONE'>;
+  title: string;
+  condition: string;
+  unlocked: boolean;
 }
 
 export interface WorldConfig {

@@ -1,4 +1,5 @@
 export type WorldId = 'SCIFI' | 'SCHOOL';
+export type DifficultyMode = 'NORMAL' | 'NIGHTMARE';
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CUSTOM';
 export type ChoiceRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
 export type MoodType = 'CALM' | 'TENSE' | 'DANGER' | 'MYSTERY' | 'VICTORY';
@@ -37,6 +38,21 @@ export interface RolledCharacter {
   flaw: string;
 }
 
+export interface CodexEntry {
+  world: WorldId;
+  worldTitle: string;
+  endingType: Exclude<EndingType, 'NONE'>;
+  title: string;
+  condition: string;
+  unlocked: boolean;
+}
+
+export interface CodexResponse {
+  unlockedCount: number;
+  totalCount: number;
+  entries: CodexEntry[];
+}
+
 export interface GameTurn {
   id: string;
   turnNumber: number;
@@ -50,6 +66,7 @@ export interface GameTurn {
   threatChange: number;
   randomEvent: string | null;
   narrative: string;
+  npcDialogue: string | null;
   imagePrompt: string;
   location: string;
   currentAct: 1 | 2 | 3;
@@ -71,6 +88,7 @@ export interface GameSession {
   playerName: string;
   world: WorldId;
   worldTitle: string;
+  difficulty: DifficultyMode;
   threatLabel: string;
   secretKeyName: string;
   characterClass: string;
@@ -80,6 +98,8 @@ export interface GameSession {
   hp: number;
   sanity: number;
   threatLevel: number;
+  echoCharges: number;
+  canEchoReroll: boolean;
   hasSecretKey: boolean;
   turn: number;
   currentAct: 1 | 2 | 3;
@@ -99,10 +119,12 @@ export interface SaveSummary {
   playerName: string;
   world: WorldId;
   worldTitle: string;
+  difficulty: DifficultyMode;
   characterClass: string;
   hp: number;
   sanity: number;
   threatLevel: number;
+  echoCharges: number;
   hasSecretKey: boolean;
   turn: number;
   currentAct: number;
@@ -117,6 +139,7 @@ export interface SaveSummary {
 export interface StartGamePayload {
   playerName: string;
   world: WorldId;
+  difficulty: DifficultyMode;
   characterClass: string;
   classDescription?: string;
   startingItem?: string;

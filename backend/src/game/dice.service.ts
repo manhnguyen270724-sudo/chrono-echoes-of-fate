@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { DiceOutcome, DiceRollResult, RiskLevel } from './game.types';
+import {
+  DiceOutcome,
+  DiceRollResult,
+  DifficultyMode,
+  RiskLevel,
+} from './game.types';
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -8,15 +13,19 @@ function clamp(v: number, min: number, max: number): number {
 @Injectable()
 export class DiceService {
   shouldRollDice(riskLevel: RiskLevel): boolean {
-    return riskLevel === 'MEDIUM' || riskLevel === 'HIGH' || riskLevel === 'CUSTOM';
+    return (
+      riskLevel === 'MEDIUM' || riskLevel === 'HIGH' || riskLevel === 'CUSTOM'
+    );
   }
 
   evaluateRoll(
     roll: number,
     modifier = 0,
     bonusReason: string | null = null,
+    difficulty: DifficultyMode = 'NORMAL',
   ): DiceRollResult {
     const total = clamp(roll + modifier, 1, 20);
+    const successThreshold = difficulty === 'NIGHTMARE' ? 12 : 10;
     let outcome: DiceOutcome;
     let label: string;
 
@@ -30,7 +39,7 @@ export class DiceService {
     } else if (total <= 1) {
       outcome = 'CRITICAL_FAIL';
       label = 'Thất bại thảm hại';
-    } else if (total <= 9) {
+    } else if (total < successThreshold) {
       outcome = 'FAIL';
       label = 'Thất bại';
     } else if (total <= 17) {
@@ -44,8 +53,12 @@ export class DiceService {
     return { roll, modifier, total, bonusReason, outcome, label };
   }
 
-  rollD20(modifier = 0, bonusReason: string | null = null): DiceRollResult {
+  rollD20(
+    modifier = 0,
+    bonusReason: string | null = null,
+    difficulty: DifficultyMode = 'NORMAL',
+  ): DiceRollResult {
     const roll = Math.floor(Math.random() * 20) + 1;
-    return this.evaluateRoll(roll, modifier, bonusReason);
+    return this.evaluateRoll(roll, modifier, bonusReason, difficulty);
   }
 }

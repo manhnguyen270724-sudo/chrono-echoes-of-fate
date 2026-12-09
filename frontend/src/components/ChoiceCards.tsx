@@ -8,12 +8,22 @@ import {
   Package,
   Sparkles,
   KeyRound,
+  Zap,
 } from 'lucide-react';
-import { ChoiceRiskLevel, GameChoice, RiskLevel } from '../types/game';
+import {
+  ChoiceRiskLevel,
+  DifficultyMode,
+  GameChoice,
+  RiskLevel,
+} from '../types/game';
 
 interface ChoiceCardsProps {
   choices: GameChoice[];
   inventory: string[];
+  difficulty: DifficultyMode;
+  sanity: number;
+  threatLevel: number;
+  turnNumber: number;
   disabled: boolean;
   onSelect: (
     actionText: string,
@@ -48,20 +58,55 @@ const RISK_STYLES: Record<
   HIGH: {
     border: 'border-rose-500/40 hover:border-rose-400/80 hover:bg-rose-950/30',
     badge: 'bg-rose-500/20 text-rose-300 border-rose-400/40',
-    label: 'Nguy hiểm • D20',
+    label: 'Nguy hiểm • QTE',
     Icon: Flame,
   },
 };
 
+function estimateWinChance(
+  riskLevel: ChoiceRiskLevel,
+  hasItem: boolean,
+  difficulty: DifficultyMode,
+  sanity: number,
+  threatLevel: number,
+): number | null {
+  if (riskLevel === 'LOW') return 100;
+  const threshold = difficulty === 'NIGHTMARE' ? 12 : 10;
+  let mod = 0;
+  if (hasItem) mod += 3;
+  if (sanity < 35) mod -= 2;
+  if (threatLevel >= 80) mod -= 1;
+
+  // Natural 1 always fails, Natural 20 always succeeds
+  let wins = 0;
+  for (let roll = 1; roll <= 20; roll++) {
+    if (roll === 1) continue;
+    if (roll === 20) {
+      wins++;
+      continue;
+    }
+    const total = Math.max(1, Math.min(20, roll + mod));
+    if (total >= threshold) wins++;
+  }
+  return Math.round((wins / 20) * 100);
+}
+
 export function ChoiceCards({
   choices,
   inventory,
+  difficulty,
+  sanity,
+  threatLevel,
+  turnNumber,
   disabled,
   onSelect,
 }: ChoiceCardsProps) {
   const [customAction, setCustomAction] = useState('');
 
   const inventoryLower = new Set(inventory.map((i) => i.trim().toLowerCase()));
+  const nextTurn = turnNumber + 1;
+  const isMilestoneTurn =
+    nextTurn === 4 || nextTurn === 9 || nextTurn >= 13;
 
   const handleCustomSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -81,6 +126,16 @@ export function ChoiceCards({
           const hasItem =
             Boolean(choice.requiredItem) &&
             inventoryLower.has(choice.requiredItem!.trim().toLowerCase());
+          const winPct = estimateWinChance(
+            choice.riskLevel,
+            hasItem,
+            difficulty,
+            sanity,
+            threatLevel,
+          );
+          const triggersQte =
+            choice.riskLevel === 'HIGH' ||
+            (isMilestoneTurn && choice.riskLevel === 'MEDIUM');
 
           return (
             <motion.button
@@ -89,7 +144,7 @@ export function ChoiceCards({
               disabled={disabled}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: idx * 0.06, duration: 0.25 }}
+              transition={{ delay: idx * 0.05, duration: 0.2 }}
               whileHover={disabled ? undefined : { y: -2 }}
               whileTap={disabled ? undefined : { scale: 0.99 }}
               onClick={() =>
@@ -116,7 +171,7 @@ export function ChoiceCards({
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {choice.isSecret && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 font-mono-rpg text-[10px] font-bold text-amber-200">
@@ -130,6 +185,14 @@ export function ChoiceCards({
                     <Icon className="h-3 w-3" />
                     {style.label}
                   </span>
+                  {winPct !== null && choice.riskLevel !== 'LOW' && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full border border-white/10 bg-black/50 px-2 py-0.5 font-mono-rpg text-[10px] text-zinc-300">
+                      {triggersQte && (
+                        <Zap className="h-2.5 w-2.5 text-cyan-300" />
+                      )}
+                      ~{winPct}%
+                    </span>
+                  )}
                 </div>
 
                 {choice.requiredItem && (
@@ -142,7 +205,7 @@ export function ChoiceCards({
                   >
                     <Package className="h-2.5 w-2.5" />
                     {choice.requiredItem}
-                    {hasItem ? ' (+3 D20)' : ''}
+                    {hasItem ? ' (+3)' : ''}
                   </span>
                 )}
               </div>

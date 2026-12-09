@@ -1,5 +1,6 @@
 import {
   ActionResponse,
+  CodexResponse,
   GameSession,
   RiskLevel,
   RolledCharacter,
@@ -33,6 +34,11 @@ async function handleResponse<T>(res: Response): Promise<T> {
 }
 
 export const gameApi = {
+  async getCodex(): Promise<CodexResponse> {
+    const res = await fetch(`${API_BASE}/codex`);
+    return handleResponse<CodexResponse>(res);
+  },
+
   async rollCharacter(world: WorldId): Promise<RolledCharacter> {
     const res = await fetch(`${API_BASE}/roll-character?world=${world}`);
     return handleResponse<RolledCharacter>(res);
@@ -53,7 +59,11 @@ export const gameApi = {
     sessionId: string,
     actionText: string,
     riskLevel: RiskLevel,
-    requiredItem?: string | null,
+    options?: {
+      requiredItem?: string | null;
+      skillBonus?: number;
+      skillLabel?: string | null;
+    },
   ): Promise<ActionResponse> {
     const res = await fetch(`${API_BASE}/action`, {
       method: 'POST',
@@ -62,9 +72,21 @@ export const gameApi = {
         sessionId,
         actionText,
         riskLevel,
-        ...(requiredItem ? { requiredItem } : {}),
+        ...(options?.requiredItem ? { requiredItem: options.requiredItem } : {}),
+        ...(typeof options?.skillBonus === 'number' && options.skillBonus !== 0
+          ? { skillBonus: options.skillBonus }
+          : {}),
+        ...(options?.skillLabel ? { skillLabel: options.skillLabel } : {}),
       }),
     });
+    return handleResponse<ActionResponse>(res);
+  },
+
+  async echoReroll(sessionId: string): Promise<ActionResponse> {
+    const res = await fetch(
+      `${API_BASE}/${encodeURIComponent(sessionId)}/echo-reroll`,
+      { method: 'POST' },
+    );
     return handleResponse<ActionResponse>(res);
   },
 

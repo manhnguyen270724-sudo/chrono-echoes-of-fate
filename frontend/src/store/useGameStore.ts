@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { gameApi } from '../api/gameApi';
 import {
+  CodexResponse,
   DiceRollResult,
   GameSession,
   RiskLevel,
@@ -16,6 +17,7 @@ interface GameStoreState {
   screen: AppScreen;
   session: GameSession | null;
   saves: SaveSummary[];
+  codex: CodexResponse | null;
   isLoadingSaves: boolean;
   isStarting: boolean;
   isSubmittingAction: boolean;
@@ -28,14 +30,20 @@ interface GameStoreState {
   autoReadEnabled: boolean;
 
   fetchSaves: () => Promise<void>;
+  fetchCodex: () => Promise<void>;
   startNewGame: (payload: StartGamePayload) => Promise<void>;
   loadSession: (sessionId: string) => Promise<void>;
   deleteSave: (sessionId: string) => Promise<void>;
   submitAction: (
     actionText: string,
     riskLevel: RiskLevel,
-    requiredItem?: string | null,
+    options?: {
+      requiredItem?: string | null;
+      skillBonus?: number;
+      skillLabel?: string | null;
+    },
   ) => Promise<void>;
+  triggerEchoReroll: () => Promise<void>;
   useConsumableItem: (itemName: string) => Promise<void>;
   resetToStart: () => void;
   toggleSound: () => void;
@@ -48,6 +56,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   screen: 'START',
   session: null,
   saves: [],
+  codex: null,
   isLoadingSaves: false,
   isStarting: false,
   isSubmittingAction: false,
@@ -66,6 +75,15 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       set({ saves, isLoadingSaves: false });
     } catch {
       set({ isLoadingSaves: false });
+    }
+  },
+
+  fetchCodex: async () => {
+    try {
+      const codex = await gameApi.getCodex();
+      set({ codex });
+    } catch {
+      // ignore
     }
   },
 
@@ -125,7 +143,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
   },
 
-  submitAction: async (actionText, riskLevel, requiredItem = null) => {
+  submitAction: async (actionText, riskLevel, options) => {
     const { session, isSubmittingAction } = get();
     if (!session || isSubmittingAction) return;
 
@@ -152,7 +170,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         session.id,
         actionText,
         riskLevel,
-        requiredItem,
+        options,
       );
 
       if (needsDice && result.diceResult) {
@@ -209,6 +227,55 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
   },
 
+  triggerEchoReroll: async () => {
+    const { session, isSubmittingAction } = get();
+    if (!session || isSubmittingAction || !session.canEchoReroll) return;
+
+    voiceNarrator.stop();
+    set({
+      isSubmittingAction: true,
+      isDiceAnimating: true,
+      activeDiceResult: null,
+      itemToast: '⏳ Đang Đảo Chiều Thời Gian (-1 Echo, -10 Sanity, +2 D20)...',
+      error: null,
+    });
+    sfx.playDiceRoll();
+
+    const rollStartTime = Date.now();
+    try {
+      const result = await gameApi.echoReroll(session.id);
+
+      if (result.diceResult) {
+        const remaining = Math.max(0, 800 - (Date.now() - rollStartTime));
+        if (remaining > 0) {
+          await new Promise((resolve) => setTimeout(resolve, remaining));
+        }
+        const isSuccess =
+          result.diceResult.outcome === 'SUCCESS' ||
+          result.diceResult.outcome === 'CRITICAL_SUCCESS';
+        sfx.playDiceOutcome(isSuccess, result.diceResult.outcome === 'CRITICAL_SUCCESS');
+        set({ isDiceAnimating: false, activeDiceResult: result.diceResult });
+        await new Promise((resolve) => setTimeout(resolve, 650));
+      }
+
+      set({
+        session: result.session,
+        screen: result.session.isCompleted ? 'ENDING' : 'GAME',
+        isSubmittingAction: false,
+        isDiceAnimating: false,
+        activeDiceResult: result.diceResult,
+        itemToast: '⏳ Đảo Chiều thành công! Định mệnh vừa được viết lại.',
+      });
+    } catch (err) {
+      set({
+        isSubmittingAction: false,
+        isDiceAnimating: false,
+        error:
+          err instanceof Error ? err.message : 'Không thể Đảo Chiều lượt này.',
+      });
+    }
+  },
+
   useConsumableItem: async (itemName) => {
     const { session, isUsingItem, isSubmittingAction } = get();
     if (!session || isUsingItem || isSubmittingAction) return;
@@ -244,6 +311,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       error: null,
     });
     get().fetchSaves();
+    get().fetchCodex();
   },
 
   toggleSound: () => {

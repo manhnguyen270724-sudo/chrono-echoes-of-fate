@@ -1,5 +1,5 @@
 import { IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
-import { WorldId } from '../game.types';
+import { DifficultyMode, WorldId } from '../game.types';
 
 export class StartGameDto {
   @IsString()
@@ -9,6 +9,10 @@ export class StartGameDto {
 
   @IsIn(['SCIFI', 'SCHOOL'])
   world: WorldId;
+
+  @IsOptional()
+  @IsIn(['NORMAL', 'NIGHTMARE'])
+  difficulty?: DifficultyMode;
 
   @IsString()
   @IsNotEmpty()

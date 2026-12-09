@@ -13,6 +13,9 @@ import {
   Square,
   Radio,
   CheckCircle2,
+  MessageSquareQuote,
+  RotateCcw,
+  Timer,
 } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { StoryBanner } from '../components/StoryBanner';
@@ -20,8 +23,19 @@ import { StatusSidebar } from '../components/StatusSidebar';
 import { DiceRoller } from '../components/DiceRoller';
 import { ChoiceCards } from '../components/ChoiceCards';
 import { AudioToggle } from '../components/AudioToggle';
+import {
+  SkillCheckModal,
+  SkillCheckOutcome,
+} from '../components/SkillCheckModal';
 import { getMoodTheme } from '../utils/moodTheme';
 import { voiceNarrator } from '../utils/voiceNarrator';
+import { RiskLevel } from '../types/game';
+
+interface PendingSkillAction {
+  actionText: string;
+  riskLevel: RiskLevel;
+  requiredItem?: string | null;
+}
 
 export function GameScreen() {
   const {
@@ -33,6 +47,7 @@ export function GameScreen() {
     error,
     autoReadEnabled,
     submitAction,
+    triggerEchoReroll,
     resetToStart,
     toggleAutoRead,
     clearError,
@@ -41,19 +56,28 @@ export function GameScreen() {
 
   const latestTurn = session?.turns[session.turns.length - 1] ?? null;
 
-  // Typewriter state
+  // Typewriter & TTS state
   const [displayedChars, setDisplayedChars] = useState(0);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [pendingSkill, setPendingSkill] = useState<PendingSkillAction | null>(
+    null,
+  );
+  const [panicSeconds, setPanicSeconds] = useState<number>(15);
+
   const fullText = latestTurn?.narrative ?? '';
+  const spokenText = latestTurn?.npcDialogue
+    ? `${latestTurn.narrative} ${latestTurn.npcPresent?.name ?? 'Nhân vật'} nói: ${latestTurn.npcDialogue}`
+    : fullText;
   const isTypingDone = displayedChars >= fullText.length;
 
   useEffect(() => {
     setDisplayedChars(0);
+    setPanicSeconds(15);
     voiceNarrator.stop();
     setIsSpeaking(false);
 
-    if (autoReadEnabled && fullText) {
-      voiceNarrator.speak(fullText, {
+    if (autoReadEnabled && spokenText) {
+      voiceNarrator.speak(spokenText, {
         onStart: () => setIsSpeaking(true),
         onEnd: () => setIsSpeaking(false),
       });
@@ -61,7 +85,7 @@ export function GameScreen() {
     return () => {
       voiceNarrator.stop();
     };
-  }, [latestTurn?.id, autoReadEnabled, fullText]);
+  }, [latestTurn?.id, autoReadEnabled, spokenText]);
 
   useEffect(() => {
     if (!fullText || displayedChars >= fullText.length) return;
@@ -70,6 +94,36 @@ export function GameScreen() {
     }, 15);
     return () => window.clearTimeout(timer);
   }, [fullText, displayedChars]);
+
+  // 15-second Panic Timer during DANGER mood
+  const isPanicActive =
+    Boolean(session) &&
+    !session?.isCompleted &&
+    latestTurn?.mood === 'DANGER' &&
+    !isSubmittingAction &&
+    !pendingSkill;
+
+  useEffect(() => {
+    if (!isPanicActive) return;
+    const interval = window.setInterval(() => {
+      setPanicSeconds((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(interval);
+          submitAction(
+            'Do dự trong hoảng loạn trước nguy hiểm ập tới',
+            'HIGH',
+            {
+              skillBonus: -3,
+              skillLabel: 'Hết giờ phản ứng',
+            },
+          );
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isPanicActive, latestTurn?.id, submitAction]);
 
   if (!session || !latestTurn) return null;
 
@@ -82,15 +136,53 @@ export function GameScreen() {
       voiceNarrator.stop();
       setIsSpeaking(false);
     } else {
-      voiceNarrator.speak(fullText, {
+      voiceNarrator.speak(spokenText, {
         onStart: () => setIsSpeaking(true),
         onEnd: () => setIsSpeaking(false),
       });
     }
   };
 
+  const handleChoiceSelect = (
+    actionText: string,
+    riskLevel: RiskLevel,
+    requiredItem?: string | null,
+  ) => {
+    const nextTurn = session.turn + 1;
+    const isMilestone = nextTurn === 4 || nextTurn === 9 || nextTurn >= 13;
+    const needsSkillCheck =
+      riskLevel === 'HIGH' || (isMilestone && riskLevel === 'MEDIUM');
+
+    if (needsSkillCheck) {
+      setPendingSkill({ actionText, riskLevel, requiredItem });
+    } else {
+      submitAction(actionText, riskLevel, { requiredItem });
+    }
+  };
+
+  const handleSkillComplete = (outcome: SkillCheckOutcome) => {
+    if (!pendingSkill) return;
+    const action = pendingSkill;
+    setPendingSkill(null);
+    submitAction(action.actionText, action.riskLevel, {
+      requiredItem: action.requiredItem,
+      skillBonus: outcome.bonus,
+      skillLabel: outcome.label,
+    });
+  };
+
   return (
     <div className="relative min-h-screen bg-[#09090b] text-zinc-100">
+      {/* Interactive 3-second Skill Check QTE Modal */}
+      {pendingSkill && (
+        <SkillCheckModal
+          world={session.world}
+          actionText={pendingSkill.actionText}
+          onComplete={handleSkillComplete}
+          onCancel={() => setPendingSkill(null)}
+        />
+      )}
+
       {/* Dynamic Mood Ambient Glow */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div
@@ -137,7 +229,7 @@ export function GameScreen() {
           </div>
         </header>
 
-        {/* Item Used Toast */}
+        {/* Item / Echo Toast */}
         <AnimatePresence>
           {itemToast && (
             <motion.div
@@ -202,11 +294,40 @@ export function GameScreen() {
               lowSanity={lowSanity}
             />
 
-            {/* Dice Roller Animation & Result */}
-            <DiceRoller
-              isRolling={isDiceAnimating}
-              result={activeDiceResult}
-            />
+            {/* Dice Roller + Echo Reroll ("Đảo Chiều") Banner */}
+            <div className="space-y-2.5">
+              <DiceRoller
+                isRolling={isDiceAnimating}
+                result={activeDiceResult}
+              />
+
+              {session.canEchoReroll && !isSubmittingAction && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.98 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-400/45 bg-cyan-950/35 px-4 py-3 backdrop-blur-md"
+                >
+                  <div className="text-xs text-cyan-100">
+                    <span className="font-mono-rpg font-bold text-cyan-300">
+                      ⏳ ĐẢO CHIỀU ĐỊNH MỆNH
+                    </span>
+                    <p className="mt-0.5 text-zinc-300">
+                      Lượt vừa rồi thất bại! Dùng 1 điểm Echo (-10 Sanity) để
+                      quay ngược thời gian và tung lại với{' '}
+                      <strong className="text-cyan-300">+2 D20</strong>.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={triggerEchoReroll}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-cyan-500 px-3.5 py-2 text-xs font-bold text-zinc-950 transition hover:bg-cyan-400 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Đảo Chiều ({session.echoCharges} còn lại)</span>
+                  </button>
+                </motion.div>
+              )}
+            </div>
 
             {/* Random Event Alert */}
             <AnimatePresence>
@@ -228,7 +349,7 @@ export function GameScreen() {
               )}
             </AnimatePresence>
 
-            {/* Narrative Panel */}
+            {/* Narrative + NPC Dialogue Panel */}
             <div
               onClick={() => {
                 if (!isTypingDone) setDisplayedChars(fullText.length);
@@ -238,7 +359,7 @@ export function GameScreen() {
                 !isTypingDone ? 'cursor-pointer' : ''
               }`}
             >
-              {/* Narrative Toolbar: Action & Voice Read Button */}
+              {/* Narrative Toolbar */}
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5 text-xs text-zinc-400">
                 <div className="flex min-w-0 items-center gap-2">
                   <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-400" />
@@ -286,7 +407,8 @@ export function GameScreen() {
                 )}
               </div>
 
-              <div className="space-y-3.5 text-[15px] leading-7 text-zinc-100 sm:text-base sm:leading-8">
+              {/* Short Punchy Scene Narrative */}
+              <div className="space-y-3 text-[15px] leading-7 text-zinc-100 sm:text-base sm:leading-8">
                 {visibleText.split(/\n+/).map((paragraph, index) => (
                   <p key={index}>{paragraph}</p>
                 ))}
@@ -294,6 +416,28 @@ export function GameScreen() {
                   <span className="inline-block h-4 w-2 animate-pulse bg-violet-400 align-middle" />
                 )}
               </div>
+
+              {/* Visual Novel NPC Speech Bubble */}
+              {isTypingDone && latestTurn.npcDialogue && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="mt-4 flex items-start gap-3 rounded-xl border border-violet-400/35 bg-violet-950/35 px-4 py-3"
+                >
+                  <MessageSquareQuote className="mt-0.5 h-5 w-5 shrink-0 text-violet-300" />
+                  <div>
+                    <p className="font-mono-rpg text-[11px] font-bold text-violet-300">
+                      {latestTurn.npcPresent?.name ?? 'Giọng nói bí ẩn'}
+                      {latestTurn.npcPresent?.role
+                        ? ` • ${latestTurn.npcPresent.role}`
+                        : ''}
+                    </p>
+                    <p className="mt-0.5 text-sm italic leading-relaxed text-white">
+                      “{latestTurn.npcDialogue}”
+                    </p>
+                  </div>
+                </motion.div>
+              )}
 
               {!isTypingDone && (
                 <p className="mt-3 text-right font-mono-rpg text-[10px] text-zinc-500">
@@ -339,6 +483,27 @@ export function GameScreen() {
                 )}
             </div>
 
+            {/* 15s Panic Timer Bar during DANGER mood */}
+            {isPanicActive && (
+              <div className="rounded-xl border border-rose-500/50 bg-rose-950/40 px-4 py-2.5 backdrop-blur-md">
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="flex items-center gap-1.5 font-mono-rpg font-bold text-rose-300">
+                    <Timer className="h-3.5 w-3.5 animate-pulse" />
+                    NGUY HIỂM CẬN KỀ — PHẢN ỨNG NGAY!
+                  </span>
+                  <span className="font-mono-rpg font-bold text-white">
+                    {panicSeconds}s
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
+                  <div
+                    style={{ width: `${(panicSeconds / 15) * 100}%` }}
+                    className="h-full bg-gradient-to-r from-rose-600 to-amber-400 transition-all duration-1000 linear"
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Loading Indicator when waiting for Gemini */}
             {isSubmittingAction && !isDiceAnimating && (
               <div className="flex items-center justify-center gap-2.5 rounded-xl border border-violet-500/30 bg-violet-950/30 py-3.5 text-xs font-medium text-violet-200 backdrop-blur-md">
@@ -352,10 +517,12 @@ export function GameScreen() {
               <ChoiceCards
                 choices={latestTurn.choices}
                 inventory={session.inventory}
+                difficulty={session.difficulty}
+                sanity={session.sanity}
+                threatLevel={session.threatLevel}
+                turnNumber={session.turn}
                 disabled={isSubmittingAction}
-                onSelect={(text, risk, reqItem) =>
-                  submitAction(text, risk, reqItem)
-                }
+                onSelect={handleChoiceSelect}
               />
             )}
           </main>

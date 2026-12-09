@@ -1,4 +1,13 @@
-import { IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { RiskLevel } from '../game.types';
 
 export class ActionGameDto {
@@ -17,4 +26,15 @@ export class ActionGameDto {
   @IsOptional()
   @IsString()
   requiredItem?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(-4)
+  @Max(5)
+  skillBonus?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  skillLabel?: string | null;
 }

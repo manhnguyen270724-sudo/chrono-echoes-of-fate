@@ -23,6 +23,11 @@ export class GameController {
     return this.gameService.getWorlds();
   }
 
+  @Get('codex')
+  getCodex() {
+    return this.gameService.getCodex();
+  }
+
   @Get('roll-character')
   rollCharacter(@Query('world') world: string) {
     if (world !== 'SCIFI' && world !== 'SCHOOL') {
@@ -41,6 +46,11 @@ export class GameController {
   @Post('action')
   takeAction(@Body() dto: ActionGameDto) {
     return this.gameService.takeAction(dto);
+  }
+
+  @Post(':sessionId/echo-reroll')
+  echoReroll(@Param('sessionId') sessionId: string) {
+    return this.gameService.echoReroll(sessionId);
   }
 
   @Post(':sessionId/use-item')
