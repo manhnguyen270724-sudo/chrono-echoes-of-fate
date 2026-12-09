@@ -177,14 +177,22 @@ function clamp(v: number, min: number, max: number): number {
 export class GeminiService {
   private readonly logger = new Logger(GeminiService.name);
   private readonly client: GoogleGenAI | null;
-  private readonly modelName: string;
+  private readonly modelChain: string[];
   private readonly demoMode: boolean;
 
   constructor(private readonly configService: ConfigService) {
     const apiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim();
-    this.modelName =
+    const configuredModel =
       this.configService.get<string>('GEMINI_MODEL')?.trim() ||
-      'gemini-4-hydrogen';
+      'gemini-3.5-flash-lite';
+    this.modelChain = Array.from(
+      new Set([
+        configuredModel,
+        'gemini-3.5-flash-lite',
+        'gemini-4-hydrogen',
+        'gemini-3.1-flash-lite',
+      ]),
+    );
     this.demoMode =
       this.configService.get<string>('DEMO_MODE')?.toLowerCase() === 'true';
 
@@ -330,14 +338,13 @@ QUY TẮC BẮT BUỘC:
     systemInstruction: string,
     userPrompt: string,
     fallbackAct: 1 | 2 | 3,
-    maxRetries = 2,
   ): Promise<GameTurnResponse> {
     let lastError: unknown;
 
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    for (const model of this.modelChain) {
       try {
         const interaction = await this.client!.interactions.create({
-          model: this.modelName,
+          model,
           system_instruction: systemInstruction,
           input: userPrompt,
           response_format: GAME_TURN_JSON_SCHEMA,
@@ -350,7 +357,7 @@ QUY TẮC BẮT BUỘC:
 
         const rawText = interaction.output_text?.trim();
         if (!rawText) {
-          throw new Error('Gemini trả về phản hồi rỗng.');
+          throw new Error(`Model ${model} trả về phản hồi rỗng.`);
         }
 
         const cleaned = rawText
@@ -364,19 +371,14 @@ QUY TẮC BẮT BUỘC:
       } catch (err) {
         lastError = err;
         this.logger.warn(
-          `Gemini API attempt ${attempt + 1}/${maxRetries + 1} failed: ${
+          `Gemini API model=${model} failed: ${
             err instanceof Error ? err.message : String(err)
           }`,
         );
-        if (attempt < maxRetries) {
-          await new Promise((resolve) =>
-            setTimeout(resolve, 700 * (attempt + 1)),
-          );
-        }
       }
     }
 
-    this.logger.error('Gemini API failed after retries', lastError);
+    this.logger.error('All Gemini fallback models failed', lastError);
     throw new ServiceUnavailableException(
       'Không thể kết nối với AI Game Master (Gemini API). Vui lòng kiểm tra GEMINI_API_KEY hoặc thử lại sau giây lát.',
     );
