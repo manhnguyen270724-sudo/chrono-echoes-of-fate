@@ -1,0 +1,81 @@
+export type WorldId = 'SCIFI' | 'SCHOOL';
+export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CUSTOM';
+export type ChoiceRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+export type MoodType = 'CALM' | 'TENSE' | 'DANGER' | 'MYSTERY' | 'VICTORY';
+export type EndingType = 'NONE' | 'TRUE' | 'DARK' | 'SECRET' | 'BAD';
+export type DiceOutcome = 'CRITICAL_FAIL' | 'FAIL' | 'SUCCESS' | 'CRITICAL_SUCCESS';
+
+export interface NpcPresent {
+  name: string;
+  role: string;
+  attitude: 'FRIENDLY' | 'NEUTRAL' | 'HOSTILE';
+}
+
+export interface GameChoice {
+  id: string;
+  text: string;
+  riskLevel: ChoiceRiskLevel;
+  requiredItem?: string | null;
+}
+
+export interface GameTurnResponse {
+  narrative: string;
+  imagePrompt: string;
+  location: string;
+  currentAct: 1 | 2 | 3;
+  mood: MoodType;
+  npcPresent?: NpcPresent | null;
+  hpChange: number;
+  sanityChange: number;
+  statReason?: string;
+  itemsAdded: string[];
+  itemsRemoved: string[];
+  newClue?: string | null;
+  choices: GameChoice[];
+  endingType?: EndingType;
+}
+
+export interface DiceRollResult {
+  roll: number;
+  outcome: DiceOutcome;
+  label: string;
+}
+
+export interface CharacterClassDef {
+  id: string;
+  name: string;
+  startingItem: string;
+  bonus: string;
+}
+
+export interface RolledCharacter {
+  world: WorldId;
+  characterClass: string;
+  classDescription: string;
+  startingItem: string;
+  perk: string;
+  flaw: string;
+}
+
+export interface WorldConfig {
+  id: WorldId;
+  title: string;
+  subtitle: string;
+  genre: string;
+  summary: string;
+  startingLocation: string;
+  acts: {
+    act: 1 | 2 | 3;
+    title: string;
+    turns: string;
+    objective: string;
+  }[];
+  endings: {
+    type: Exclude<EndingType, 'NONE'>;
+    title: string;
+    condition: string;
+  }[];
+  classes: CharacterClassDef[];
+  perks: string[];
+  flaws: string[];
+}

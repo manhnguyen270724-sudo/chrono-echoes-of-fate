@@ -1,0 +1,34 @@
+import { DiceService } from './dice.service';
+
+describe('DiceService', () => {
+  let service: DiceService;
+
+  beforeEach(() => {
+    service = new DiceService();
+  });
+
+  it('should require dice roll for MEDIUM, HIGH, and CUSTOM risk levels only', () => {
+    expect(service.shouldRollDice('LOW')).toBe(false);
+    expect(service.shouldRollDice('MEDIUM')).toBe(true);
+    expect(service.shouldRollDice('HIGH')).toBe(true);
+    expect(service.shouldRollDice('CUSTOM')).toBe(true);
+  });
+
+  it('should classify D20 roll boundaries accurately', () => {
+    expect(service.evaluateRoll(1).outcome).toBe('CRITICAL_FAIL');
+    expect(service.evaluateRoll(2).outcome).toBe('FAIL');
+    expect(service.evaluateRoll(9).outcome).toBe('FAIL');
+    expect(service.evaluateRoll(10).outcome).toBe('SUCCESS');
+    expect(service.evaluateRoll(17).outcome).toBe('SUCCESS');
+    expect(service.evaluateRoll(18).outcome).toBe('CRITICAL_SUCCESS');
+    expect(service.evaluateRoll(20).outcome).toBe('CRITICAL_SUCCESS');
+  });
+
+  it('should always roll within 1..20', () => {
+    for (let i = 0; i < 100; i++) {
+      const result = service.rollD20();
+      expect(result.roll).toBeGreaterThanOrEqual(1);
+      expect(result.roll).toBeLessThanOrEqual(20);
+    }
+  });
+});

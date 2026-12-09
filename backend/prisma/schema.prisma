@@ -1,0 +1,61 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model GameSession {
+  id               String     @id @default(cuid())
+  playerName       String
+  world            String
+  characterClass   String
+  classDescription String
+  perk             String
+  flaw             String
+  hp               Int        @default(100)
+  sanity           Int        @default(100)
+  turn             Int        @default(1)
+  currentAct       Int        @default(1)
+  location         String
+  mood             String     @default("CALM")
+  inventory        String     @default("[]")
+  clues            String     @default("[]")
+  usedEvents       String     @default("[]")
+  endingType       String     @default("NONE")
+  isCompleted      Boolean    @default(false)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  turns            GameTurn[]
+}
+
+model GameTurn {
+  id           String      @id @default(cuid())
+  sessionId    String
+  session      GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  turnNumber   Int
+  actionText   String?
+  riskLevel    String?
+  diceRoll     Int?
+  diceOutcome  String?
+  randomEvent  String?
+  narrative    String
+  imagePrompt  String
+  location     String
+  currentAct   Int
+  mood         String
+  npcPresent   String?
+  hpChange     Int         @default(0)
+  sanityChange Int         @default(0)
+  statReason   String?
+  itemsAdded   String      @default("[]")
+  itemsRemoved String      @default("[]")
+  newClue      String?
+  choices      String      @default("[]")
+  endingType   String      @default("NONE")
+  createdAt    DateTime    @default(now())
+
+  @@index([sessionId, turnNumber])
+}
