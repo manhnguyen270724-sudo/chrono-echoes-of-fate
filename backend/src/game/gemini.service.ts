@@ -348,7 +348,6 @@ QUY TẮC BẮT BUỘC:
           system_instruction: systemInstruction,
           input: userPrompt,
           response_format: GAME_TURN_JSON_SCHEMA,
-          response_mime_type: 'application/json',
           store: false,
           generation_config: {
             temperature: 0.85,
