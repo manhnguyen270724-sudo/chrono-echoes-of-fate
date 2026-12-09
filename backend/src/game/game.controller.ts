@@ -11,6 +11,7 @@ import {
 import { GameService } from './game.service';
 import { StartGameDto } from './dto/start-game.dto';
 import { ActionGameDto } from './dto/action-game.dto';
+import { UseItemDto } from './dto/use-item.dto';
 import { WorldId } from './game.types';
 
 @Controller('game')
@@ -20,6 +21,11 @@ export class GameController {
   @Get('worlds')
   getWorlds() {
     return this.gameService.getWorlds();
+  }
+
+  @Get('codex')
+  getCodex() {
+    return this.gameService.getCodex();
   }
 
   @Get('roll-character')
@@ -40,6 +46,16 @@ export class GameController {
   @Post('action')
   takeAction(@Body() dto: ActionGameDto) {
     return this.gameService.takeAction(dto);
+  }
+
+  @Post(':sessionId/echo-reroll')
+  echoReroll(@Param('sessionId') sessionId: string) {
+    return this.gameService.echoReroll(sessionId);
+  }
+
+  @Post(':sessionId/use-item')
+  useItem(@Param('sessionId') sessionId: string, @Body() dto: UseItemDto) {
+    return this.gameService.useItem(sessionId, dto.itemName);
   }
 
   @Get('saves')

@@ -1,4 +1,5 @@
 export type WorldId = 'SCIFI' | 'SCHOOL';
+export type DifficultyMode = 'NORMAL' | 'NIGHTMARE';
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CUSTOM';
 export type ChoiceRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
 export type MoodType = 'CALM' | 'TENSE' | 'DANGER' | 'MYSTERY' | 'VICTORY';
@@ -16,10 +17,12 @@ export interface GameChoice {
   text: string;
   riskLevel: ChoiceRiskLevel;
   requiredItem?: string | null;
+  isSecret?: boolean;
 }
 
 export interface GameTurnResponse {
   narrative: string;
+  npcDialogue?: string | null;
   imagePrompt: string;
   location: string;
   currentAct: 1 | 2 | 3;
@@ -37,6 +40,9 @@ export interface GameTurnResponse {
 
 export interface DiceRollResult {
   roll: number;
+  modifier: number;
+  total: number;
+  bonusReason: string | null;
   outcome: DiceOutcome;
   label: string;
 }
@@ -46,6 +52,7 @@ export interface CharacterClassDef {
   name: string;
   startingItem: string;
   bonus: string;
+  keywords: string[];
 }
 
 export interface RolledCharacter {
@@ -57,6 +64,15 @@ export interface RolledCharacter {
   flaw: string;
 }
 
+export interface CodexEntry {
+  world: WorldId;
+  worldTitle: string;
+  endingType: Exclude<EndingType, 'NONE'>;
+  title: string;
+  condition: string;
+  unlocked: boolean;
+}
+
 export interface WorldConfig {
   id: WorldId;
   title: string;
@@ -64,6 +80,8 @@ export interface WorldConfig {
   genre: string;
   summary: string;
   startingLocation: string;
+  threatLabel: string;
+  secretKeyName: string;
   acts: {
     act: 1 | 2 | 3;
     title: string;

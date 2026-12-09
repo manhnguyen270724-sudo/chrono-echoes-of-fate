@@ -35,6 +35,8 @@ export interface NextTurnInput {
   flaw: string;
   hp: number;
   sanity: number;
+  threatLevel: number;
+  hasSecretKey: boolean;
   turn: number;
   expectedAct: 1 | 2 | 3;
   location: string;
@@ -70,7 +72,12 @@ const GAME_TURN_JSON_SCHEMA = {
     narrative: {
       type: 'string',
       description:
-        'Đoạn dẫn chuyện tiếng Việt giàu hình ảnh, kịch tính (120-200 từ), chia đoạn rõ ràng bằng xuống dòng.',
+        'Đoạn mô tả bối cảnh tiếng Việt cực kỳ cô đọng, nhịp nhanh (45-75 từ, 2-3 câu ngắn gọn, không lan man).',
+    },
+    npcDialogue: {
+      type: ['string', 'null'],
+      description:
+        '1 câu thoại trực tiếp đầy cá tính của NPC đang có mặt (không cần dấu ngoặc kép), hoặc null nếu không có NPC.',
     },
     imagePrompt: {
       type: 'string',
@@ -118,7 +125,8 @@ const GAME_TURN_JSON_SCHEMA = {
     },
     statReason: {
       type: 'string',
-      description: 'Lý do ngắn gọn thay đổi HP/Sanity (hoặc chuỗi rỗng nếu không đổi).',
+      description:
+        'Lý do ngắn gọn thay đổi HP/Sanity (hoặc chuỗi rỗng nếu không đổi).',
     },
     itemsAdded: {
       type: 'array',
@@ -143,6 +151,7 @@ const GAME_TURN_JSON_SCHEMA = {
           text: { type: 'string' },
           riskLevel: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH'] },
           requiredItem: { type: ['string', 'null'] },
+          isSecret: { type: 'boolean' },
         },
         required: ['id', 'text', 'riskLevel'],
       },
@@ -151,7 +160,8 @@ const GAME_TURN_JSON_SCHEMA = {
     endingType: {
       type: 'string',
       enum: ['NONE', 'TRUE', 'DARK', 'SECRET', 'BAD'],
-      description: 'Loại kết cục nếu câu chuyện đã kết thúc, ngược lại là NONE.',
+      description:
+        'Loại kết cục nếu câu chuyện đã kết thúc, ngược lại là NONE.',
     },
   },
   required: [
@@ -225,8 +235,8 @@ BẮT ĐẦU PHIÊN CHƠI MỚI (LƯỢT 1 - HỒI 1):
 - Điểm yếu (Flaw): ${input.flaw}
 - Túi đồ khởi đầu: ${input.inventory.join(', ')}
 
-Hãy viết phân cảnh mở đầu thật ấn tượng, giàu không khí điện ảnh, giới thiệu tình huống nguy cấp/bí ẩn đầu tiên của Hồi 1, lồng ghép khéo léo Xuất thân và Vật phẩm khởi đầu của nhân vật.
-Đặt hpChange = 0, sanityChange = 0, endingType = "NONE", currentAct = 1, và đưa ra 3-4 lựa chọn đa dạng mức rủi ro (LOW, MEDIUM, HIGH).
+Hãy viết phân cảnh mở đầu thật sắc gọn, nhịp nhanh (45-75 từ, 2-3 câu ngắn) kèm 1 câu thoại ngắn ấn tượng của NPC (nếu có trong \`npcDialogue\`), đặt ngay tình huống kịch tính đầu tiên của Hồi 1, lồng ghép Xuất thân và Vật phẩm khởi đầu.
+Đặt hpChange = 0, sanityChange = 0, endingType = "NONE", currentAct = 1, và đưa ra 3-4 lựa chọn đa dạng mức rủi ro (LOW, MEDIUM, HIGH), trong đó có ít nhất 1 lựa chọn tận dụng vật phẩm khởi đầu.
 `.trim();
 
     return this.callGeminiWithRetry(systemInstruction, userPrompt, 1);
@@ -242,6 +252,7 @@ Hãy viết phân cảnh mở đầu thật ấn tượng, giàu không khí đi
       );
     }
 
+    const worldConfig = WORLDS[input.world];
     const systemInstruction = this.buildSystemPrompt(input.world);
 
     const historyText = input.recentTurns
@@ -250,35 +261,41 @@ Hãy viết phân cảnh mở đầu thật ấn tượng, giàu không khí đi
           ? `Hành động: "${t.actionText}"${t.diceRoll ? ` [D20: ${t.diceRoll} - ${t.diceOutcome}]` : ''}`
           : 'Cảnh mở đầu';
         const eventPart = t.randomEvent ? ` | Biến cố: ${t.randomEvent}` : '';
-        return `- Lượt ${t.turnNumber} (${t.location}) | ${actionPart}${eventPart}\n  Diễn biến: ${t.narrative.slice(0, 260)}...`;
+        return `- Lượt ${t.turnNumber} (${t.location}) | ${actionPart}${eventPart}\n  Diễn biến: ${t.narrative.slice(0, 220)}...`;
       })
       .join('\n');
 
     const diceBlock = input.diceResult
-      ? `KẾT QUẢ XÚC XẮC D20: ${input.diceResult.roll}/20 (${input.diceResult.outcome} - ${input.diceResult.label}).
-BẮT BUỘC phản ánh đúng kết quả xúc xắc này trong cốt truyện và chỉ số:
-- CRITICAL_FAIL (1): Thất bại thảm hại, tổn thất nặng HP (-18 đến -30) hoặc Sanity (-15 đến -25), hoặc mất vật phẩm.
-- FAIL (2-9): Thất bại, gặp bất lợi rõ rệt (-5 đến -15 HP/Sanity).
-- SUCCESS (10-17): Thành công gọn gàng, tiến triển tốt, có thể nhận manh mối/vật phẩm.
-- CRITICAL_SUCCESS (18-20): Thành công xuất sắc, khám phá bí mật/lối đi hiếm, hồi nhẹ tinh thần hoặc nhận vật phẩm giá trị.`
-      : 'Hành động rủi ro thấp (LOW) — không cần tung xúc xắc, xử lý tự nhiên theo logic cốt truyện.';
+      ? `KẾT QUẢ XÚC XẮC D20: Gieo ${input.diceResult.roll}${
+          input.diceResult.modifier !== 0
+            ? ` (${input.diceResult.modifier > 0 ? '+' : ''}${input.diceResult.modifier} từ ${input.diceResult.bonusReason}) = Tổng ${input.diceResult.total}`
+            : ''
+        }/20 → ${input.diceResult.outcome} (${input.diceResult.label}).
+BẮT BUỘC phản ánh đúng kết quả xúc xắc này:
+- CRITICAL_FAIL: Thất bại thảm hại, mất HP (-18 đến -30) hoặc Sanity (-15 đến -25).
+- FAIL: Thất bại, gặp bất lợi (-5 đến -15 HP/Sanity).
+- SUCCESS: Thành công gọn gàng, tiến triển tốt, có thể nhận manh mối/vật phẩm.
+- CRITICAL_SUCCESS: Thành công xuất sắc, khám phá bí mật lớn hoặc nhận vật phẩm giá trị.`
+      : 'Hành động rủi ro thấp (LOW) — an toàn về HP nhưng làm tăng áp lực thời gian/truy nã.';
 
     const eventBlock = input.randomEvent
-      ? `BIẾN CỐ NGẪU NHIÊN KÍCH HOẠT TRONG LƯỢT NÀY: "${input.randomEvent}"
-BẮT BUỘC lồng ghép biến cố này một cách kịch tính vào đoạn dẫn chuyện!`
-      : 'Không có biến cố ngẫu nhiên trong lượt này.';
+      ? `BIẾN CỐ NGẪU NHIÊN KÍCH HOẠT: "${input.randomEvent}" — BẮT BUỘC lồng ghép kịch tính vào đoạn dẫn chuyện!`
+      : 'Không có biến cố ngẫu nhiên.';
 
-    const endingGuidance =
-      input.turn >= 12
-        ? `CHÚ Ý TIẾN ĐỘ: Đang ở Lượt ${input.turn} (Hồi 3 - Cao trào). Nếu hành động này giải quyết nút thắt cuối cùng (hoặc khi HP/Sanity cạn kiệt), hãy chốt hạ bằng một trong 4 kết cục (TRUE, DARK, SECRET, BAD) khớp với số manh mối (${input.clues.length}) và quyết định của người chơi.`
-        : `Đang ở Lượt ${input.turn} (Hồi ${input.expectedAct}). Chỉ trả về endingType = "BAD" nếu HP hoặc Sanity rơi về 0; ngoài ra giữ endingType = "NONE".`;
+    const sanityWarning =
+      input.sanity < 35
+        ? `CẢNH BÁO TINH THẦN THẤP (Sanity ${input.sanity}/100): Hãy lồng ghép cảm giác hoang mang, ảo giác nhẹ hoặc âm thanh méo mó vào lời kể.`
+        : '';
+
+    const milestoneBlock = this.buildMilestoneGuidance(input, worldConfig.secretKeyName);
 
     const userPrompt = `
 TRẠNG THÁI NHÂN VẬT HIỆN TẠI:
 - Tên: ${input.playerName} | Class: ${input.characterClass}
 - Perk: ${input.perk} | Flaw: ${input.flaw}
-- HP: ${input.hp}/100 | Sanity: ${input.sanity}/100
-- Lượt hiện tại: ${input.turn} | Hồi mục tiêu: Hồi ${input.expectedAct}
+- HP: ${input.hp}/100 | Sanity: ${input.sanity}/100 | ${worldConfig.threatLabel}: ${input.threatLevel}%
+- Chìa khóa Kết cục Bí mật (${worldConfig.secretKeyName}): ${input.hasSecretKey ? 'ĐÃ SỞ HỮU' : 'Chưa có'}
+- Lượt hiện tại: ${input.turn}/14 | Hồi mục tiêu: Hồi ${input.expectedAct}
 - Địa điểm trước đó: ${input.location}
 - Túi đồ: ${input.inventory.length > 0 ? input.inventory.join(', ') : 'Trống'}
 - Manh mối đã thu thập (${input.clues.length}): ${input.clues.length > 0 ? input.clues.join(' ; ') : 'Chưa có'}
@@ -286,13 +303,14 @@ TRẠNG THÁI NHÂN VẬT HIỆN TẠI:
 LỊCH SỬ GẦN NHẤT:
 ${historyText}
 
-HÀNH ĐỘNG CỦA NGƯỜI CHƠI Ở LƯỢT ${input.turn}:
+HÀNH ĐỘNG LƯỢT ${input.turn}:
 - Hành động: "${input.actionText}" (Mức rủi ro: ${input.riskLevel})
 - ${diceBlock}
 - ${eventBlock}
-- ${endingGuidance}
+${sanityWarning}
+- ${milestoneBlock}
 
-Hãy viết tiếp diễn biến lượt ${input.turn} bằng tiếng Việt cuốn hút (120-200 từ), cập nhật trạng thái hợp lý và trả về đúng JSON Schema quy định.
+Viết diễn biến lượt ${input.turn} cực kỳ cô đọng, nhịp nhanh (45-75 từ, 2-3 câu ngắn) kèm \`npcDialogue\` (nếu có NPC), trả về đúng JSON Schema.
 `.trim();
 
     return this.callGeminiWithRetry(
@@ -300,6 +318,25 @@ Hãy viết tiếp diễn biến lượt ${input.turn} bằng tiếng Việt cu�
       userPrompt,
       input.expectedAct,
     );
+  }
+
+  private buildMilestoneGuidance(
+    input: NextTurnInput,
+    secretKeyName: string,
+  ): string {
+    if (input.turn === 4) {
+      return 'MỐC CAO TRÀO HỒI 1 (Lượt 4): Tạo một tình huống thoát hiểm/chạm trán kịch tính khép lại Hồi 1 và mở đường sang Hồi 2.';
+    }
+    if (input.turn === 9) {
+      return 'MỐC PLOT TWIST HỒI 2 (Lượt 9): BẮT BUỘC tạo một cú bất ngờ lớn (bị đồng minh phản bội hoặc phát hiện bí mật chấn động), đẩy câu chuyện sang Hồi 3.';
+    }
+    if (input.turn >= 12) {
+      const secretNote = input.hasSecretKey
+        ? `Người chơi ĐÃ SỞ HỮU [${secretKeyName}]! Nếu chưa kết thúc, hãy thêm 1 lựa chọn đặc biệt có "isSecret": true, "requiredItem": "${secretKeyName}" dẫn tới SECRET ENDING. Nếu người chơi vừa chọn hành động bí mật này, hãy chốt ngay endingType = "SECRET".`
+        : 'Người chơi chưa có chìa khóa bí mật nên ưu tiên chốt TRUE (nếu đủ >=3 manh mối và thành công), DARK (nếu thỏa hiệp/thiếu manh mối), hoặc BAD (nếu thất bại thảm hại).';
+      return `MỐC ĐẠI KẾT CỤC HỒI 3 (Lượt ${input.turn}/14): ${secretNote}`;
+    }
+    return `Đang ở Lượt ${input.turn} (Hồi ${input.expectedAct}). Giữ endingType = "NONE" (trừ khi HP/Sanity về 0).`;
   }
 
   private buildSystemPrompt(world: WorldId): string {
@@ -312,7 +349,7 @@ Hãy viết tiếp diễn biến lượt ${input.turn} bằng tiếng Việt cu�
       .join('\n');
 
     return `
-Bạn là AI Game Master (Người dẫn chuyện) cho web game nhập vai **CHRONO: Echoes of Fate**.
+Bạn là AI Game Master cho web game Visual Novel RPG **CHRONO: Echoes of Fate**.
 Thế giới hiện tại: **${config.title}** (${config.subtitle} — ${config.genre}).
 
 BỐI CẢNH:
@@ -325,12 +362,12 @@ ${actsText}
 ${endingsText}
 
 QUY TẮC BẮT BUỘC:
-1. Viết bằng **tiếng Việt giàu hình ảnh, điện ảnh, kịch tính** (120–200 từ), chia 2–3 đoạn rõ ràng. Xưng hô "bạn" với người chơi.
-2. \`imagePrompt\` PHẢI bằng **tiếng Anh** (20–35 từ), mô tả rõ ánh sáng, góc máy, bối cảnh, nhân vật/vật thể chính, TUYỆT ĐỐI không chứa chữ viết (no text).
-3. Tôn trọng tuyệt đối Xuất thân (Class), Nội tại (Perk), Điểm yếu (Flaw), Túi đồ và Kết quả xúc xắc D20 do hệ thống gửi lên.
-4. Nếu người chơi có vật phẩm phù hợp, đôi khi tạo lựa chọn có \`requiredItem\` trùng khớp tên vật phẩm đó.
-5. Cung cấp 3–4 lựa chọn hành động (\`A\`, \`B\`, \`C\`, tùy chọn \`D\`) ngắn gọn, rõ ràng, có sự đánh đổi rủi ro (LOW / MEDIUM / HIGH).
-6. Luôn trả về duy nhất một đối tượng JSON hợp lệ khớp 100% với schema.
+1. Viết bằng **tiếng Việt cực kỳ cô đọng, điện ảnh, nhịp nhanh** (**45–75 từ**, chỉ 2–3 câu ngắn gọn để người chơi đọc trong 5 giây và nghe TTS cực mượt). Khi có NPC, tách lời thoại trực tiếp vào trường \`npcDialogue\`. Xưng hô "bạn".
+2. \`imagePrompt\` PHẢI bằng **tiếng Anh** (20–35 từ), mô tả rõ góc máy, ánh sáng, bối cảnh, nhân vật/vật thể chính, TUYỆT ĐỐI không chứa chữ (no text).
+3. Tôn trọng tuyệt đối Class, Perk, Flaw, Túi đồ, ${config.threatLabel} và Kết quả D20.
+4. Khi phù hợp, tạo lựa chọn có \`requiredItem\` khớp tên vật phẩm trong túi đồ để người chơi được cộng +3 D20.
+5. Luôn cung cấp 3–4 lựa chọn hành động ngắn gọn, rõ đánh đổi rủi ro (LOW / MEDIUM / HIGH).
+6. Trả về duy nhất một JSON hợp lệ khớp 100% schema.
 `.trim();
   }
 
@@ -414,6 +451,7 @@ QUY TẮC BẮT BUỘC:
                 ? c.riskLevel
                 : 'MEDIUM',
             requiredItem: c.requiredItem ?? null,
+            isSecret: Boolean(c.isSecret),
           }))
       : [];
 
@@ -444,7 +482,11 @@ QUY TẮC BẮT BUỘC:
       narrative:
         typeof raw.narrative === 'string' && raw.narrative.trim()
           ? raw.narrative.trim()
-          : 'Không gian xung quanh đột nhiên tĩnh lặng đến rợn người. Bạn hít sâu, chuẩn bị cho bước đi tiếp theo.',
+          : 'Không gian đột nhiên tĩnh lặng đến rợn người. Bạn hít sâu, chuẩn bị cho bước đi tiếp theo.',
+      npcDialogue:
+        typeof raw.npcDialogue === 'string' && raw.npcDialogue.trim()
+          ? raw.npcDialogue.trim().replace(/^["«“]|["»”]$/g, '')
+          : null,
       imagePrompt:
         typeof raw.imagePrompt === 'string' && raw.imagePrompt.trim()
           ? raw.imagePrompt.trim()
@@ -492,9 +534,11 @@ QUY TẮC BẮT BUỘC:
     const isScifi = input.world === 'SCIFI';
     return isScifi
       ? {
-          narrative: `Mưa axit lất phất rơi xuống những tấm biển hologram vỡ nát ở Khu 7, Neo-Saigon 2099. ${input.playerName} siết chặt [${input.inventory[0]}] trong tay khi tiếng còi truy quét của Cảnh sát Cơ giới Aegis vang lên từ phía đầu hẻm.\n\nCon chip mã hóa nóng rực trong túi áo bạn vừa phát ra một xung tín hiệu ngắn — tọa độ đầu tiên dẫn tới "Lõi Ký Ức". Một bóng người mặc áo khoác dài đang đứng dưới mái hiên tối, ra hiệu cho bạn lại gần trước khi ánh đèn quét của drone chạm tới.`,
+          narrative: `Mưa neon đổ xuống hẻm Khu 7, Neo-Saigon 2099. ${input.playerName} siết chặt [${input.inventory[0]}] khi tiếng còi truy quét của Cảnh sát Cơ giới Aegis rít lên ngay đầu phố. Con chip trong túi áo bạn chợt phát xung tín hiệu dẫn tới "Lõi Ký Ức".`,
+          npcDialogue:
+            'Đừng đứng ngây ra đó! Drone quét tới trong 10 giây nữa — muốn sống thì theo tôi xuống GhostNet.',
           imagePrompt:
-            'rainy cyberpunk alleyway in Neo-Saigon 2099, glowing neon reflections on wet asphalt, distant hovering police drone with red spotlight, mysterious hooded figure in shadows',
+            'rainy cyberpunk alleyway in Neo-Saigon 2099, glowing neon reflections on wet asphalt, hovering police drone with red spotlight, hooded informant in shadows',
           location: 'Hẻm Neon Khu 7 - Tầng Hạ Lưu',
           currentAct: 1,
           mood: 'TENSE',
@@ -512,7 +556,7 @@ QUY TẮC BẮT BUỘC:
           choices: [
             {
               id: 'A',
-              text: 'Tiếp cận Kira-09 và hỏi về đường xuống mạng lưới ngầm',
+              text: 'Tiếp cận Kira-09 và hỏi đường xuống mạng lưới ngầm',
               riskLevel: 'LOW',
               requiredItem: null,
             },
@@ -532,35 +576,41 @@ QUY TẮC BẮT BUỘC:
           endingType: 'NONE',
         }
       : {
-          narrative: `Đồng hồ treo tường vừa điểm đúng 00:00. Tiếng chuông sắt cổ kính của Học viện Nhật Thực ngân vang một nhịp dài lạnh gáy, dù tháp đồng hồ đã ngừng hoạt động suốt mười năm nay.\n\n${input.playerName} bước ra hành lang Cánh Tây với [${input.inventory[0]}] trong tay. Cầu thang dẫn lên tầng 4 trước mắt bạn bỗng chìm vào một màn sương xám đặc quánh, và trên sàn gỗ có một cuốn nhật ký bìa da cũ mở sẵn ở trang viết vội bằng mực đỏ.`,
+          narrative: `Đồng hồ vừa điểm 00:00, tiếng chuông sắt Học viện Nhật Thực ngân vang lạnh gáy. ${input.playerName} cầm [${input.inventory[0]}] bước ra hành lang Cánh Tây — cầu thang tầng 4 chìm trong sương xám, dưới chân là quyển nhật ký mực đỏ.`,
+          npcDialogue:
+            'Cậu vẫn còn nhớ tên mình chứ? Nếu đồng hồ điểm lần hai, hành lang này sẽ nuốt chửng cả hai ta.',
           imagePrompt:
-            'eerie gothic boarding school hallway at midnight, flickering warm vintage lamps, thick grey mist swallowing the fourth floor staircase, old leather diary on wooden floor',
+            'eerie gothic boarding school hallway at midnight, flickering vintage lamps, thick grey mist swallowing the fourth floor staircase, old leather diary on floor',
           location: 'Hành Lang Cánh Tây - 00:00',
           currentAct: 1,
           mood: 'MYSTERY',
-          npcPresent: null,
+          npcPresent: {
+            name: 'Hạ Vy',
+            role: 'Học sinh trực đêm bí ẩn',
+            attitude: 'NEUTRAL',
+          },
           hpChange: 0,
           sanityChange: 0,
           statReason: '',
           itemsAdded: [],
           itemsRemoved: [],
-          newClue: 'Trang nhật ký năm 2016 nhắc đến "Lễ điểm danh lúc Nhật thực".',
+          newClue: 'Trang nhật ký 2016 nhắc đến "Lễ điểm danh lúc Nhật thực".',
           choices: [
             {
               id: 'A',
-              text: 'Nhặt cuốn nhật ký lên và đọc kỹ từng dòng chữ đỏ',
+              text: 'Nhặt cuốn nhật ký lên và đọc nhanh trang chữ đỏ',
               riskLevel: 'LOW',
               requiredItem: null,
             },
             {
               id: 'B',
-              text: `Dùng ${input.inventory[0]} soi đường tiến vào màn sương tầng 4`,
+              text: `Dùng ${input.inventory[0]} soi đường tiến vào sương mù tầng 4`,
               riskLevel: 'MEDIUM',
               requiredItem: input.inventory[0],
             },
             {
               id: 'C',
-              text: 'Chạy thẳng về phía Tháp Đồng Hồ tìm nguồn phát tiếng chuông',
+              text: 'Chạy thẳng về Tháp Đồng Hồ tìm nguồn phát tiếng chuông',
               riskLevel: 'HIGH',
               requiredItem: null,
             },
@@ -587,14 +637,12 @@ QUY TẮC BẮT BUỘC:
 
     return {
       narrative: `Bạn quyết định: "${input.actionText}". ${
-        input.randomEvent
-          ? `Đúng khoảnh khắc đó, một biến cố bất ngờ ập tới: ${input.randomEvent} `
-          : ''
+        input.randomEvent ? `Đúng lúc đó, biến cố ập tới: ${input.randomEvent} ` : ''
       }${
         failed
-          ? 'Mọi thứ không diễn ra như tính toán — một áp lực vô hình ép bạn lùi lại trong gang tấc, để lại cảm giác rùng mình dọc sống lưng.'
-          : 'Với sự bình tĩnh đáng kinh ngạc, bạn xoay chuyển tình thế và mở ra một hướng đi mới đầy hứa hẹn giữa màn sương bí ẩn.'
-      }\n\n[Chế độ DEMO_MODE — thêm GEMINI_API_KEY vào backend/.env để kích hoạt AI Game Master thật.]`,
+          ? 'Tính toán chệch nhịp — một áp lực vô hình ép bạn lùi lại trong gang tấc.'
+          : 'Bạn xoay chuyển tình thế gọn gàng, mở ra lối đi mới giữa màn sương bí ẩn.'
+      }\n\n[Chế độ DEMO_MODE — thêm GEMINI_API_KEY vào backend/.env để kích hoạt AI thật.]`,
       imagePrompt:
         input.world === 'SCIFI'
           ? 'cyberpunk underground server room with glowing cyan holograms, dramatic shadows, futuristic corridor'
@@ -609,11 +657,11 @@ QUY TẮC BẮT BUỘC:
       hpChange,
       sanityChange,
       statReason: failed
-        ? 'Bị thương nhẹ và căng thẳng tinh thần do thất bại'
+        ? 'Bị thương nhẹ và căng thẳng do thất bại'
         : critSuccess
           ? 'Phấn chấn tinh thần nhờ pha xử lý xuất sắc'
           : '',
-      itemsAdded: critSuccess ? [`Mảnh Dữ Liệu #${input.turn}`] : [],
+      itemsAdded: critSuccess ? ['Bộ sơ cứu'] : [],
       itemsRemoved: [],
       newClue:
         input.turn % 2 === 0

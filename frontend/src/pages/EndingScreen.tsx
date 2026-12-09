@@ -58,7 +58,8 @@ const ENDING_META: Record<
 };
 
 export function EndingScreen() {
-  const { session, resetToStart } = useGameStore();
+  const { session, resetToStart, triggerEchoReroll, isSubmittingAction } =
+    useGameStore();
   if (!session) return null;
 
   const latestTurn = session.turns[session.turns.length - 1];
@@ -105,6 +106,7 @@ export function EndingScreen() {
           {latestTurn && (
             <StoryBanner
               sessionId={session.id}
+              world={session.world}
               turnNumber={latestTurn.turnNumber}
               imagePrompt={latestTurn.imagePrompt}
               location={latestTurn.location}
@@ -175,7 +177,20 @@ export function EndingScreen() {
           )}
 
           {/* Action CTA */}
-          <div className="flex justify-center pt-2">
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            {session.canEchoReroll && endingKey === 'BAD' && (
+              <button
+                type="button"
+                disabled={isSubmittingAction}
+                onClick={triggerEchoReroll}
+                className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-6 py-3 text-sm font-bold text-zinc-950 shadow-lg shadow-cyan-950/50 transition hover:bg-cyan-400 disabled:opacity-50 cursor-pointer"
+              >
+                <RotateCcw className="h-4 w-4" />
+                <span>
+                  ⏳ Đảo Chiều Cứu Vãn ({session.echoCharges} Echo còn lại)
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={resetToStart}

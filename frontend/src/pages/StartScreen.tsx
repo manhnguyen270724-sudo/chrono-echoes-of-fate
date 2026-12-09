@@ -13,11 +13,17 @@ import {
   Package,
   Loader2,
   FolderOpen,
+  Trophy,
+  Lock,
+  Skull,
+  Flame,
+  BookOpen,
 } from 'lucide-react';
 import { gameApi } from '../api/gameApi';
 import { useGameStore } from '../store/useGameStore';
-import { RolledCharacter, WorldId } from '../types/game';
+import { DifficultyMode, RolledCharacter, WorldId } from '../types/game';
 import { AudioToggle } from '../components/AudioToggle';
+import { HowToPlayModal } from '../components/HowToPlayModal';
 import { sfx } from '../utils/soundEffects';
 
 const WORLD_CARDS: {
@@ -64,10 +70,12 @@ const WORLD_CARDS: {
 export function StartScreen() {
   const {
     saves,
+    codex,
     isLoadingSaves,
     isStarting,
     error,
     fetchSaves,
+    fetchCodex,
     startNewGame,
     loadSession,
     deleteSave,
@@ -75,13 +83,16 @@ export function StartScreen() {
   } = useGameStore();
 
   const [selectedWorld, setSelectedWorld] = useState<WorldId>('SCIFI');
+  const [difficulty, setDifficulty] = useState<DifficultyMode>('NORMAL');
   const [playerName, setPlayerName] = useState('');
   const [character, setCharacter] = useState<RolledCharacter | null>(null);
   const [isRollingChar, setIsRollingChar] = useState(false);
+  const [showRules, setShowRules] = useState(false);
 
   useEffect(() => {
     fetchSaves();
-  }, [fetchSaves]);
+    fetchCodex();
+  }, [fetchSaves, fetchCodex]);
 
   const handleRollCharacter = async (world: WorldId, playSound = true) => {
     setIsRollingChar(true);
@@ -112,6 +123,7 @@ export function StartScreen() {
     await startNewGame({
       playerName: playerName.trim(),
       world: selectedWorld,
+      difficulty,
       characterClass: character.characterClass,
       classDescription: character.classDescription,
       startingItem: character.startingItem,
@@ -122,6 +134,7 @@ export function StartScreen() {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#09090b] text-zinc-100">
+      <HowToPlayModal isOpen={showRules} onClose={() => setShowRules(false)} />
       {/* Ambient Background Glow */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-violet-600/15 blur-[120px]" />
@@ -139,7 +152,20 @@ export function StartScreen() {
               CHRONO
             </span>
           </div>
-          <AudioToggle />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                sfx.playClick();
+                setShowRules(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/35 bg-violet-500/15 px-3 py-1.5 text-xs font-medium text-violet-200 backdrop-blur-md transition hover:border-violet-400/70 hover:bg-violet-500/25 cursor-pointer"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>Luật chơi</span>
+            </button>
+            <AudioToggle />
+          </div>
         </header>
 
         {/* Hero Title */}
@@ -149,14 +175,14 @@ export function StartScreen() {
           className="mb-10 text-center"
         >
           <p className="font-mono-rpg text-xs uppercase tracking-[0.3em] text-violet-400">
-            AI Text-Adventure RPG • D20 Fate Engine
+            AI Visual Novel RPG • D20 + QTE + Đảo Chiều
           </p>
           <h1 className="font-display mt-2 bg-gradient-to-r from-white via-violet-200 to-cyan-200 bg-clip-text text-4xl font-extrabold tracking-wide text-transparent sm:text-5xl lg:text-6xl">
             CHRONO: ECHOES OF FATE
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-zinc-400 sm:text-base">
-            Chọn một thế giới, gieo xúc xắc định mệnh và viết nên câu chuyện 3
-            hồi của riêng bạn cùng AI Game Master.
+            Chọn một thế giới, gieo xúc xắc định mệnh, vượt qua thử thách kỹ
+            năng và chinh phục đủ 8 kết cục cùng AI Game Master.
           </p>
         </motion.div>
 
@@ -254,7 +280,7 @@ export function StartScreen() {
         </section>
 
         {/* Step 2: Character Setup + Saves */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Character Creator */}
           <section className="rounded-2xl border border-white/10 bg-zinc-900/70 p-5 backdrop-blur-md lg:col-span-7">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -280,28 +306,76 @@ export function StartScreen() {
               </button>
             </div>
 
-            {/* Name Input */}
-            <div className="mb-4">
-              <label
-                htmlFor="playerName"
-                className="mb-1.5 block text-xs font-medium text-zinc-400"
-              >
-                Tên nhân vật của bạn
-              </label>
-              <input
-                id="playerName"
-                type="text"
-                value={playerName}
-                onChange={(e) => setPlayerName(e.target.value)}
-                maxLength={40}
-                placeholder={
-                  selectedWorld === 'SCIFI'
-                    ? 'Ví dụ: Minh-X, Kai, Linh...'
-                    : 'Ví dụ: An, Hoàng, Thảo...'
-                }
-                className="w-full rounded-xl border border-white/10 bg-zinc-950/80 px-4 py-2.5 text-sm text-white placeholder-zinc-500 transition focus:border-violet-400/60 focus:outline-none"
-              />
+            {/* Name + Difficulty Row */}
+            <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
+              <div className="sm:col-span-7">
+                <label
+                  htmlFor="playerName"
+                  className="mb-1.5 block text-xs font-medium text-zinc-400"
+                >
+                  Tên nhân vật của bạn
+                </label>
+                <input
+                  id="playerName"
+                  type="text"
+                  value={playerName}
+                  onChange={(e) => setPlayerName(e.target.value)}
+                  maxLength={40}
+                  placeholder={
+                    selectedWorld === 'SCIFI'
+                      ? 'Ví dụ: Minh-X, Kai, Linh...'
+                      : 'Ví dụ: An, Hoàng, Thảo...'
+                  }
+                  className="w-full rounded-xl border border-white/10 bg-zinc-950/80 px-4 py-2.5 text-sm text-white placeholder-zinc-500 transition focus:border-violet-400/60 focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-5">
+                <span className="mb-1.5 block text-xs font-medium text-zinc-400">
+                  Chế độ chơi
+                </span>
+                <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-zinc-950/80 p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.playClick();
+                      setDifficulty('NORMAL');
+                    }}
+                    className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-semibold transition cursor-pointer ${
+                      difficulty === 'NORMAL'
+                        ? 'bg-zinc-800 text-white'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <Shield className="h-3.5 w-3.5 text-emerald-400" />
+                    Thường
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.playClick();
+                      setDifficulty('NIGHTMARE');
+                    }}
+                    className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-semibold transition cursor-pointer ${
+                      difficulty === 'NIGHTMARE'
+                        ? 'bg-rose-600/30 text-rose-200 ring-1 ring-rose-500/50'
+                        : 'text-zinc-400 hover:text-rose-200'
+                    }`}
+                  >
+                    <Flame className="h-3.5 w-3.5 text-rose-400" />
+                    Ác Mộng
+                  </button>
+                </div>
+              </div>
             </div>
+
+            {difficulty === 'NIGHTMARE' && (
+              <p className="mb-4 flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-950/30 px-3 py-2 text-[11px] text-rose-200">
+                <Skull className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                Chế độ Ác Mộng: Khởi đầu 75 HP / 75 Sanity, chỉ có 1 điểm Đảo
+                Chiều, D20 cần ≥ 12 để thành công!
+              </p>
+            )}
 
             {/* Rolled Character Card */}
             {character ? (
@@ -392,7 +466,7 @@ export function StartScreen() {
               </span>
             </div>
 
-            <div className="flex-1 space-y-2.5 overflow-y-auto pr-1 max-h-[340px]">
+            <div className="max-h-[340px] flex-1 space-y-2.5 overflow-y-auto pr-1">
               {isLoadingSaves ? (
                 <div className="flex items-center justify-center py-12 text-xs text-zinc-500">
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -417,10 +491,15 @@ export function StartScreen() {
                       onClick={() => loadSession(save.id)}
                       className="min-w-0 flex-1 text-left cursor-pointer"
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="truncate text-sm font-semibold text-white group-hover:text-violet-300">
                           {save.playerName}
                         </span>
+                        {save.difficulty === 'NIGHTMARE' && (
+                          <span className="rounded bg-rose-500/20 px-1.5 py-0.5 font-mono-rpg text-[9px] font-bold text-rose-300">
+                            ÁC MỘNG
+                          </span>
+                        )}
                         {save.isCompleted && (
                           <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono-rpg text-[10px] font-bold text-emerald-300">
                             {save.endingType}
@@ -456,6 +535,56 @@ export function StartScreen() {
             </div>
           </section>
         </div>
+
+        {/* Step 3: Ending Codex (0/8) */}
+        {codex && (
+          <section className="rounded-2xl border border-white/10 bg-zinc-900/70 p-5 backdrop-blur-md">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Trophy className="h-4 w-4 text-amber-400" />
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-300">
+                  Bộ Sưu Tập Kết Cục (Ending Codex)
+                </h2>
+              </div>
+              <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-0.5 font-mono-rpg text-xs font-bold text-amber-300">
+                {codex.unlockedCount} / {codex.totalCount} Đã Mở Khóa
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {codex.entries.map((entry) => (
+                <div
+                  key={`${entry.world}-${entry.endingType}`}
+                  className={`rounded-xl border p-3 transition ${
+                    entry.unlocked
+                      ? 'border-amber-400/45 bg-amber-950/20'
+                      : 'border-white/5 bg-zinc-950/60 opacity-65'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-rpg text-[10px] font-bold uppercase text-zinc-400">
+                      {entry.world === 'SCIFI' ? 'Neo-Saigon' : 'Nhật Thực'} •{' '}
+                      {entry.endingType}
+                    </span>
+                    {entry.unlocked ? (
+                      <Trophy className="h-3.5 w-3.5 text-amber-400" />
+                    ) : (
+                      <Lock className="h-3.5 w-3.5 text-zinc-600" />
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs font-bold text-white">
+                    {entry.unlocked ? entry.title : '??? (Chưa mở khóa)'}
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-[11px] text-zinc-400">
+                    {entry.unlocked
+                      ? entry.condition
+                      : 'Hoàn thành nhánh cốt truyện tương ứng để mở khóa.'}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );
