@@ -24,6 +24,18 @@ describe('DiceService', () => {
     expect(service.evaluateRoll(20).outcome).toBe('CRITICAL_SUCCESS');
   });
 
+  it('should apply modifiers while preserving Natural 1 and Natural 20', () => {
+    const boosted = service.evaluateRoll(8, 3, '+3 Thiết bị bẻ khóa');
+    expect(boosted.total).toBe(11);
+    expect(boosted.outcome).toBe('SUCCESS');
+
+    const nat1 = service.evaluateRoll(1, 5, '+5 Bonus');
+    expect(nat1.outcome).toBe('CRITICAL_FAIL');
+
+    const nat20 = service.evaluateRoll(20, -3, '-3 Penalty');
+    expect(nat20.outcome).toBe('CRITICAL_SUCCESS');
+  });
+
   it('should always roll within 1..20', () => {
     for (let i = 0; i < 100; i++) {
       const result = service.rollD20();

@@ -16,6 +16,7 @@ export interface GameChoice {
   text: string;
   riskLevel: ChoiceRiskLevel;
   requiredItem?: string | null;
+  isSecret?: boolean;
 }
 
 export interface GameTurnResponse {
@@ -37,6 +38,9 @@ export interface GameTurnResponse {
 
 export interface DiceRollResult {
   roll: number;
+  modifier: number;
+  total: number;
+  bonusReason: string | null;
   outcome: DiceOutcome;
   label: string;
 }
@@ -46,6 +50,7 @@ export interface CharacterClassDef {
   name: string;
   startingItem: string;
   bonus: string;
+  keywords: string[];
 }
 
 export interface RolledCharacter {
@@ -64,6 +69,8 @@ export interface WorldConfig {
   genre: string;
   summary: string;
   startingLocation: string;
+  threatLabel: string;
+  secretKeyName: string;
   acts: {
     act: 1 | 2 | 3;
     title: string;

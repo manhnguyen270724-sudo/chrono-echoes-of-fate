@@ -9,9 +9,13 @@ import {
   Sparkles,
   AlertCircle,
   Dices,
+  Flame,
+  KeyRound,
+  HeartPulse,
 } from 'lucide-react';
 import { GameSession, GameTurn } from '../types/game';
 import { getMoodTheme } from '../utils/moodTheme';
+import { useGameStore } from '../store/useGameStore';
 
 interface StatusSidebarProps {
   session: GameSession;
@@ -20,8 +24,25 @@ interface StatusSidebarProps {
 
 type SidebarTab = 'inventory' | 'clues' | 'history';
 
+const CONSUMABLE_KEYWORDS = [
+  'ống tiêm nano',
+  'bùa hộ mệnh',
+  'sơ cứu',
+  'băng gạc',
+  'thuốc hồi',
+  'an thần',
+  'y tế',
+  'nước tăng lực',
+];
+
+function isConsumable(itemName: string): boolean {
+  const lower = itemName.trim().toLowerCase();
+  return CONSUMABLE_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
 export function StatusSidebar({ session, latestTurn }: StatusSidebarProps) {
   const [activeTab, setActiveTab] = useState<SidebarTab>('inventory');
+  const { useConsumableItem, isUsingItem, isSubmittingAction } = useGameStore();
   const moodTheme = getMoodTheme(session.mood);
 
   return (
@@ -63,9 +84,17 @@ export function StatusSidebar({ session, latestTurn }: StatusSidebarProps) {
             </span>
           </div>
         </div>
+
+        {/* Secret Key Unlock Indicator */}
+        {session.hasSecretKey && (
+          <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200">
+            <KeyRound className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+            <span>Đã mở khóa Chìa khóa Bí mật!</span>
+          </div>
+        )}
       </div>
 
-      {/* Animated HP & Sanity Bars */}
+      {/* Animated HP, Sanity & Threat Clock Bars */}
       <div className="space-y-3 border-b border-white/10 pb-4">
         {/* HP */}
         <div>
@@ -139,6 +168,44 @@ export function StatusSidebar({ session, latestTurn }: StatusSidebarProps) {
           </div>
         </div>
 
+        {/* Threat / Eclipse Clock */}
+        <div>
+          <div className="mb-1.5 flex items-center justify-between text-xs">
+            <span className="flex items-center gap-1.5 font-semibold text-amber-300">
+              <Flame className="h-3.5 w-3.5 text-amber-400" />
+              {session.threatLabel}
+            </span>
+            <div className="flex items-center gap-2 font-mono-rpg">
+              {latestTurn.threatChange !== 0 && (
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                    latestTurn.threatChange < 0
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-amber-500/20 text-amber-300'
+                  }`}
+                >
+                  {latestTurn.threatChange > 0
+                    ? `+${latestTurn.threatChange}%`
+                    : `${latestTurn.threatChange}%`}
+                </span>
+              )}
+              <span className="font-bold text-zinc-100">
+                {session.threatLevel}%
+              </span>
+            </div>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-950 ring-1 ring-white/10">
+            <motion.div
+              className="h-full rounded-full bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500"
+              initial={false}
+              animate={{
+                width: `${Math.max(0, Math.min(100, session.threatLevel))}%`,
+              }}
+              transition={{ duration: 0.6, ease: 'easeOut' }}
+            />
+          </div>
+        </div>
+
         {latestTurn.statReason && (
           <p className="rounded-lg border border-white/5 bg-zinc-950/60 px-2.5 py-1.5 text-[11px] italic text-zinc-400">
             {latestTurn.statReason}
@@ -197,15 +264,41 @@ export function StatusSidebar({ session, latestTurn }: StatusSidebarProps) {
                 Túi đồ đang trống.
               </p>
             ) : (
-              session.inventory.map((item) => (
-                <div
-                  key={item}
-                  className="flex items-center gap-2 rounded-xl border border-white/10 bg-zinc-950/60 px-3 py-2 text-xs text-zinc-200"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                  <span>{item}</span>
-                </div>
-              ))
+              session.inventory.map((item) => {
+                const usable = !session.isCompleted && isConsumable(item);
+                const isSecretItem =
+                  item.toLowerCase() === session.secretKeyName.toLowerCase();
+                return (
+                  <div
+                    key={item}
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                      isSecretItem
+                        ? 'border-amber-400/45 bg-amber-950/30 text-amber-100'
+                        : 'border-white/10 bg-zinc-950/60 text-zinc-200'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          isSecretItem ? 'bg-amber-300' : 'bg-cyan-400'
+                        }`}
+                      />
+                      <span className="truncate">{item}</span>
+                    </div>
+                    {usable && (
+                      <button
+                        type="button"
+                        disabled={isUsingItem || isSubmittingAction}
+                        onClick={() => useConsumableItem(item)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200 transition hover:bg-emerald-500/30 disabled:opacity-40 cursor-pointer"
+                      >
+                        <HeartPulse className="h-3 w-3" />
+                        Dùng
+                      </button>
+                    )}
+                  </div>
+                );
+              })
             )}
           </div>
         )}
@@ -246,7 +339,7 @@ export function StatusSidebar({ session, latestTurn }: StatusSidebarProps) {
                   {t.diceRoll !== null && (
                     <span className="inline-flex items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 font-mono-rpg text-[10px] text-zinc-200">
                       <Dices className="h-2.5 w-2.5" />
-                      D20: {t.diceRoll}
+                      D20: {t.diceTotal ?? t.diceRoll}
                     </span>
                   )}
                 </div>

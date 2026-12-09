@@ -16,10 +16,14 @@ export interface GameChoice {
   text: string;
   riskLevel: ChoiceRiskLevel;
   requiredItem?: string | null;
+  isSecret?: boolean;
 }
 
 export interface DiceRollResult {
   roll: number;
+  modifier: number;
+  total: number;
+  bonusReason: string | null;
   outcome: DiceOutcome;
   label: string;
 }
@@ -39,7 +43,11 @@ export interface GameTurn {
   actionText: string | null;
   riskLevel: RiskLevel | null;
   diceRoll: number | null;
+  diceModifier: number;
+  diceTotal: number | null;
+  diceBonusReason: string | null;
   diceOutcome: DiceOutcome | null;
+  threatChange: number;
   randomEvent: string | null;
   narrative: string;
   imagePrompt: string;
@@ -63,12 +71,16 @@ export interface GameSession {
   playerName: string;
   world: WorldId;
   worldTitle: string;
+  threatLabel: string;
+  secretKeyName: string;
   characterClass: string;
   classDescription: string;
   perk: string;
   flaw: string;
   hp: number;
   sanity: number;
+  threatLevel: number;
+  hasSecretKey: boolean;
   turn: number;
   currentAct: 1 | 2 | 3;
   location: string;
@@ -90,6 +102,8 @@ export interface SaveSummary {
   characterClass: string;
   hp: number;
   sanity: number;
+  threatLevel: number;
+  hasSecretKey: boolean;
   turn: number;
   currentAct: number;
   location: string;
@@ -115,4 +129,12 @@ export interface ActionResponse {
   currentTurn: GameTurn;
   diceResult: DiceRollResult | null;
   randomEvent: string | null;
+}
+
+export interface UseItemResponse {
+  session: GameSession;
+  message: string;
+  hpDelta: number;
+  sanityDelta: number;
+  threatDelta: number;
 }

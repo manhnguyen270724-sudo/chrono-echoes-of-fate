@@ -1,5 +1,77 @@
 import { WorldConfig, WorldId } from '../game.types';
 
+export interface ConsumableEffect {
+  keyword: string;
+  hpDelta: number;
+  sanityDelta: number;
+  threatDelta: number;
+  message: string;
+}
+
+export const CONSUMABLE_EFFECTS: ConsumableEffect[] = [
+  {
+    keyword: 'ống tiêm nano',
+    hpDelta: 25,
+    sanityDelta: 5,
+    threatDelta: 0,
+    message: 'Tiêm huyết thanh Nano, vết thương liền lại nhanh chóng (+25 HP, +5 Sanity).',
+  },
+  {
+    keyword: 'bùa hộ mệnh',
+    hpDelta: 0,
+    sanityDelta: 25,
+    threatDelta: -10,
+    message: 'Ánh sáng ấm từ Bùa hộ mệnh xua tan ảo giác và đẩy lùi bóng tối (+25 Sanity, -10% Áp lực).',
+  },
+  {
+    keyword: 'sơ cứu',
+    hpDelta: 22,
+    sanityDelta: 0,
+    threatDelta: 0,
+    message: 'Dùng bộ sơ cứu băng bó vết thương (+22 HP).',
+  },
+  {
+    keyword: 'băng gạc',
+    hpDelta: 18,
+    sanityDelta: 0,
+    threatDelta: 0,
+    message: 'Cầm máu kịp thời bằng băng gạc (+18 HP).',
+  },
+  {
+    keyword: 'thuốc hồi',
+    hpDelta: 20,
+    sanityDelta: 5,
+    threatDelta: 0,
+    message: 'Uống thuốc hồi phục thể lực (+20 HP, +5 Sanity).',
+  },
+  {
+    keyword: 'an thần',
+    hpDelta: 0,
+    sanityDelta: 22,
+    threatDelta: 0,
+    message: 'Dùng thuốc an thần giúp nhịp thở và tâm trí ổn định lại (+22 Sanity).',
+  },
+  {
+    keyword: 'y tế',
+    hpDelta: 20,
+    sanityDelta: 5,
+    threatDelta: 0,
+    message: 'Sử dụng vật phẩm y tế (+20 HP, +5 Sanity).',
+  },
+  {
+    keyword: 'nước tăng lực',
+    hpDelta: 12,
+    sanityDelta: 10,
+    threatDelta: 0,
+    message: 'Tỉnh táo trở lại nhờ nước tăng lực (+12 HP, +10 Sanity).',
+  },
+];
+
+export function matchConsumableEffect(itemName: string): ConsumableEffect | null {
+  const lower = itemName.trim().toLowerCase();
+  return CONSUMABLE_EFFECTS.find((e) => lower.includes(e.keyword)) ?? null;
+}
+
 export const WORLDS: Record<WorldId, WorldConfig> = {
   SCIFI: {
     id: 'SCIFI',
@@ -9,6 +81,8 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
     summary:
       'Năm 2099, thành phố nổi Neo-Saigon bị siêu AI Aegis kiểm soát tuyệt đối thông qua mạng lưới chip thần kinh. Dưới tầng mây là khu ổ chuột ngập mưa neon và những vết nứt không gian bí ẩn. Bạn vô tình nắm giữ mảnh mã khóa đầu tiên dẫn đến "Lõi Ký Ức" — thứ quyết định số phận của cả thành phố.',
     startingLocation: 'Hẻm Neon Khu 7 - Tầng Hạ Lưu',
+    threatLabel: 'Truy nã Aegis',
+    secretKeyName: 'Mảnh Mã Ngoài Mô Phỏng',
     acts: [
       {
         act: 1,
@@ -48,7 +122,7 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
         type: 'SECRET',
         title: 'Ngoài Vùng Mô Phỏng',
         condition:
-          'Phát hiện cả Neo-Saigon chỉ là một thực tại ảo và tự ngắt kết nối ra thế giới thật.',
+          'Sở hữu Mảnh Mã Ngoài Mô Phỏng và tự ngắt kết nối ra thế giới thật.',
       },
       {
         type: 'BAD',
@@ -63,24 +137,28 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
         name: 'Hacker Bóng Ma (GhostNet)',
         startingItem: 'Thiết bị bẻ khóa',
         bonus: 'Dễ thành công khi hack hệ thống và xâm nhập mạng bảo mật.',
+        keywords: ['hack', 'bẻ khóa', 'mạng', 'hệ thống', 'phá sóng', 'dữ liệu', 'camera', 'drone'],
       },
       {
         id: 'ex_mercenary',
         name: 'Lính Đánh Thuê Cũ',
         startingItem: 'Súng điện từ',
         bonus: 'Lợi thế trong chiến đấu trực diện và xử lý tình huống bạo lực.',
+        keywords: ['bắn', 'chiến đấu', 'tấn công', 'đánh', 'súng', 'né', 'chạy', 'vũ khí'],
       },
       {
         id: 'black_market_doc',
         name: 'Bác Sĩ Chợ Đen',
         startingItem: 'Ống tiêm Nano',
         bonus: 'Có thể tự hồi HP tốt hơn và am hiểu cấy ghép sinh học.',
+        keywords: ['chữa', 'tiêm', 'chip', 'sinh học', 'y tế', 'khám', 'thuốc', 'nano'],
       },
       {
         id: 'ex_aegis_agent',
         name: 'Cựu Đặc Vụ Aegis',
         startingItem: 'Thẻ từ cấp 1',
         bonus: 'Am hiểu cấu trúc Tháp Aegis và giao thức của Enforcers.',
+        keywords: ['aegis', 'thẻ từ', 'giả dạng', 'thuyết phục', 'cảnh sát', 'enforcer', 'tháp', 'mật mã'],
       },
     ],
     perks: [
@@ -109,6 +187,8 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
     summary:
       'Học viện Nội trú Nhật Thực là ngôi trường cổ kính tách biệt trên đỉnh đồi. Cứ đúng 00:00 đêm, hành lang tầng 4 biến mất và nhiều học sinh dần quên đi tên của chính mình. Bạn phát hiện mình đang bị kẹt trong một vòng lặp thời gian kéo dài đến kỳ Nhật thực toàn phần.',
     startingLocation: 'Ký Túc Xá Cánh Tây - 23:55',
+    threatLabel: 'Độ che phủ Nhật Thực',
+    secretKeyName: 'Thẻ Học Sinh Năm 2016',
     acts: [
       {
         act: 1,
@@ -149,7 +229,7 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
         type: 'SECRET',
         title: 'Ký Ức Nguyên Bản',
         condition:
-          'Nhận ra bạn chính là học sinh đã mất tích 10 năm trước và tự giải thoát linh hồn mình.',
+          'Tìm ra Thẻ Học Sinh Năm 2016, nhận ra sự thật về chính mình và tự giải thoát linh hồn.',
       },
       {
         type: 'BAD',
@@ -164,24 +244,28 @@ export const WORLDS: Record<WorldId, WorldConfig> = {
         name: 'Học Sinh Chuyển Trường',
         startingItem: 'Đèn pin cũ',
         bonus: 'Không bị ảnh hưởng bởi định kiến và quy tắc ngầm của trường.',
+        keywords: ['soi', 'đèn pin', 'quan sát', 'tìm kiếm', 'hỏi', 'khám phá'],
       },
       {
         id: 'student_council',
         name: 'Thành Viên Hội Học Sinh',
         startingItem: 'Chìa khóa vạn năng',
         bonus: 'Biết nhiều lối đi tắt và lịch trực của giám thị.',
+        keywords: ['mở khóa', 'chìa khóa', 'lối tắt', 'cửa', 'phòng', 'giám thị'],
       },
       {
         id: 'occult_club_pres',
         name: 'Chủ Nhiệm CLB Huyền Học',
         startingItem: 'Bùa hộ mệnh',
         bonus: 'Giảm sát thương tinh thần (Sanity) khi đối mặt thực thể siêu nhiên.',
+        keywords: ['bùa', 'nghi lễ', 'linh hồn', 'bóng ma', 'nguyền', 'siêu nhiên', 'cầu'],
       },
       {
         id: 'night_librarian',
         name: 'Thủ Thư Ca Đêm',
         startingItem: 'Sổ tay ghi chép cổ',
         bonus: 'Dễ tìm ra manh mối ẩn trong tài liệu và hồ sơ cũ.',
+        keywords: ['đọc', 'sách', 'nhật ký', 'hồ sơ', 'thư viện', 'giải mã', 'sổ tay'],
       },
     ],
     perks: [

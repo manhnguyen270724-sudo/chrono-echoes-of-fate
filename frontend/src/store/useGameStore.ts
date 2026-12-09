@@ -8,6 +8,7 @@ import {
   StartGamePayload,
 } from '../types/game';
 import { sfx } from '../utils/soundEffects';
+import { voiceNarrator } from '../utils/voiceNarrator';
 
 export type AppScreen = 'START' | 'GAME' | 'ENDING';
 
@@ -18,19 +19,29 @@ interface GameStoreState {
   isLoadingSaves: boolean;
   isStarting: boolean;
   isSubmittingAction: boolean;
+  isUsingItem: boolean;
   isDiceAnimating: boolean;
   activeDiceResult: DiceRollResult | null;
+  itemToast: string | null;
   error: string | null;
   soundEnabled: boolean;
+  autoReadEnabled: boolean;
 
   fetchSaves: () => Promise<void>;
   startNewGame: (payload: StartGamePayload) => Promise<void>;
   loadSession: (sessionId: string) => Promise<void>;
   deleteSave: (sessionId: string) => Promise<void>;
-  submitAction: (actionText: string, riskLevel: RiskLevel) => Promise<void>;
+  submitAction: (
+    actionText: string,
+    riskLevel: RiskLevel,
+    requiredItem?: string | null,
+  ) => Promise<void>;
+  useConsumableItem: (itemName: string) => Promise<void>;
   resetToStart: () => void;
   toggleSound: () => void;
+  toggleAutoRead: () => void;
   clearError: () => void;
+  clearItemToast: () => void;
 }
 
 export const useGameStore = create<GameStoreState>((set, get) => ({
@@ -40,10 +51,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   isLoadingSaves: false,
   isStarting: false,
   isSubmittingAction: false,
+  isUsingItem: false,
   isDiceAnimating: false,
   activeDiceResult: null,
+  itemToast: null,
   error: null,
   soundEnabled: true,
+  autoReadEnabled: false,
 
   fetchSaves: async () => {
     set({ isLoadingSaves: true });
@@ -56,7 +70,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   startNewGame: async (payload) => {
-    set({ isStarting: true, error: null, activeDiceResult: null });
+    voiceNarrator.stop();
+    set({ isStarting: true, error: null, activeDiceResult: null, itemToast: null });
     try {
       const { session } = await gameApi.startGame(payload);
       sfx.playClueFound();
@@ -77,7 +92,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   loadSession: async (sessionId) => {
-    set({ isStarting: true, error: null, activeDiceResult: null });
+    voiceNarrator.stop();
+    set({ isStarting: true, error: null, activeDiceResult: null, itemToast: null });
     try {
       const session = await gameApi.getSession(sessionId);
       sfx.playClick();
@@ -109,15 +125,17 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
   },
 
-  submitAction: async (actionText, riskLevel) => {
+  submitAction: async (actionText, riskLevel, requiredItem = null) => {
     const { session, isSubmittingAction } = get();
     if (!session || isSubmittingAction) return;
 
+    voiceNarrator.stop();
     const needsDice = riskLevel !== 'LOW';
     set({
       isSubmittingAction: true,
       isDiceAnimating: needsDice,
       activeDiceResult: null,
+      itemToast: null,
       error: null,
     });
 
@@ -134,9 +152,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         session.id,
         actionText,
         riskLevel,
+        requiredItem,
       );
 
-      // Ensure at least 800ms dice animation when D20 was rolled
       if (needsDice && result.diceResult) {
         const elapsed = Date.now() - rollStartTime;
         const remaining = Math.max(0, 800 - elapsed);
@@ -157,7 +175,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           activeDiceResult: result.diceResult,
         });
 
-        // Brief pause to let user appreciate the D20 result before narrative updates
         await new Promise((resolve) => setTimeout(resolve, 650));
       }
 
@@ -192,7 +209,30 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
   },
 
+  useConsumableItem: async (itemName) => {
+    const { session, isUsingItem, isSubmittingAction } = get();
+    if (!session || isUsingItem || isSubmittingAction) return;
+
+    set({ isUsingItem: true, error: null });
+    try {
+      const res = await gameApi.useItem(session.id, itemName);
+      sfx.playClueFound();
+      set({
+        session: res.session,
+        itemToast: res.message,
+        isUsingItem: false,
+      });
+    } catch (err) {
+      set({
+        isUsingItem: false,
+        error:
+          err instanceof Error ? err.message : 'Không thể sử dụng vật phẩm này.',
+      });
+    }
+  },
+
   resetToStart: () => {
+    voiceNarrator.stop();
     sfx.playClick();
     set({
       screen: 'START',
@@ -200,6 +240,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       activeDiceResult: null,
       isDiceAnimating: false,
       isSubmittingAction: false,
+      itemToast: null,
       error: null,
     });
     get().fetchSaves();
@@ -210,5 +251,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     set({ soundEnabled: enabled });
   },
 
+  toggleAutoRead: () => {
+    const next = !get().autoReadEnabled;
+    if (!next) voiceNarrator.stop();
+    sfx.playClick();
+    set({ autoReadEnabled: next });
+  },
+
   clearError: () => set({ error: null }),
+  clearItemToast: () => set({ itemToast: null }),
 }));

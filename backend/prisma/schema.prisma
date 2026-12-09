@@ -17,6 +17,8 @@ model GameSession {
   flaw             String
   hp               Int        @default(100)
   sanity           Int        @default(100)
+  threatLevel      Int        @default(0)
+  hasSecretKey     Boolean    @default(false)
   turn             Int        @default(1)
   currentAct       Int        @default(1)
   location         String
@@ -32,30 +34,34 @@ model GameSession {
 }
 
 model GameTurn {
-  id           String      @id @default(cuid())
-  sessionId    String
-  session      GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  turnNumber   Int
-  actionText   String?
-  riskLevel    String?
-  diceRoll     Int?
-  diceOutcome  String?
-  randomEvent  String?
-  narrative    String
-  imagePrompt  String
-  location     String
-  currentAct   Int
-  mood         String
-  npcPresent   String?
-  hpChange     Int         @default(0)
-  sanityChange Int         @default(0)
-  statReason   String?
-  itemsAdded   String      @default("[]")
-  itemsRemoved String      @default("[]")
-  newClue      String?
-  choices      String      @default("[]")
-  endingType   String      @default("NONE")
-  createdAt    DateTime    @default(now())
+  id              String      @id @default(cuid())
+  sessionId       String
+  session         GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  turnNumber      Int
+  actionText      String?
+  riskLevel       String?
+  diceRoll        Int?
+  diceModifier    Int         @default(0)
+  diceTotal       Int?
+  diceBonusReason String?
+  diceOutcome     String?
+  threatChange    Int         @default(0)
+  randomEvent     String?
+  narrative       String
+  imagePrompt     String
+  location        String
+  currentAct      Int
+  mood            String
+  npcPresent      String?
+  hpChange        Int         @default(0)
+  sanityChange    Int         @default(0)
+  statReason      String?
+  itemsAdded      String      @default("[]")
+  itemsRemoved    String      @default("[]")
+  newClue         String?
+  choices         String      @default("[]")
+  endingType      String      @default("NONE")
+  createdAt       DateTime    @default(now())
 
   @@index([sessionId, turnNumber])
 }

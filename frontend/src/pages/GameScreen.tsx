@@ -9,6 +9,10 @@ import {
   Search,
   AlertTriangle,
   Loader2,
+  Volume2,
+  Square,
+  Radio,
+  CheckCircle2,
 } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { StoryBanner } from '../components/StoryBanner';
@@ -17,6 +21,7 @@ import { DiceRoller } from '../components/DiceRoller';
 import { ChoiceCards } from '../components/ChoiceCards';
 import { AudioToggle } from '../components/AudioToggle';
 import { getMoodTheme } from '../utils/moodTheme';
+import { voiceNarrator } from '../utils/voiceNarrator';
 
 export function GameScreen() {
   const {
@@ -24,28 +29,45 @@ export function GameScreen() {
     isSubmittingAction,
     isDiceAnimating,
     activeDiceResult,
+    itemToast,
     error,
+    autoReadEnabled,
     submitAction,
     resetToStart,
+    toggleAutoRead,
     clearError,
+    clearItemToast,
   } = useGameStore();
 
   const latestTurn = session?.turns[session.turns.length - 1] ?? null;
 
   // Typewriter state
   const [displayedChars, setDisplayedChars] = useState(0);
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const fullText = latestTurn?.narrative ?? '';
   const isTypingDone = displayedChars >= fullText.length;
 
   useEffect(() => {
     setDisplayedChars(0);
-  }, [latestTurn?.id]);
+    voiceNarrator.stop();
+    setIsSpeaking(false);
+
+    if (autoReadEnabled && fullText) {
+      voiceNarrator.speak(fullText, {
+        onStart: () => setIsSpeaking(true),
+        onEnd: () => setIsSpeaking(false),
+      });
+    }
+    return () => {
+      voiceNarrator.stop();
+    };
+  }, [latestTurn?.id, autoReadEnabled, fullText]);
 
   useEffect(() => {
     if (!fullText || displayedChars >= fullText.length) return;
     const timer = window.setTimeout(() => {
       setDisplayedChars((prev) => Math.min(fullText.length, prev + 3));
-    }, 16);
+    }, 15);
     return () => window.clearTimeout(timer);
   }, [fullText, displayedChars]);
 
@@ -53,6 +75,19 @@ export function GameScreen() {
 
   const moodTheme = getMoodTheme(latestTurn.mood);
   const visibleText = fullText.slice(0, displayedChars);
+  const lowSanity = session.sanity < 35;
+
+  const handleToggleSpeak = () => {
+    if (isSpeaking) {
+      voiceNarrator.stop();
+      setIsSpeaking(false);
+    } else {
+      voiceNarrator.speak(fullText, {
+        onStart: () => setIsSpeaking(true),
+        onEnd: () => setIsSpeaking(false),
+      });
+    }
+  };
 
   return (
     <div className="relative min-h-screen bg-[#09090b] text-zinc-100">
@@ -80,13 +115,51 @@ export function GameScreen() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <span className="hidden rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 font-mono-rpg text-[11px] text-emerald-300 sm:inline">
-              Đã tự động lưu
-            </span>
+          <div className="flex items-center gap-2">
+            {voiceNarrator.isSupported() && (
+              <button
+                type="button"
+                onClick={toggleAutoRead}
+                title="Tự động đọc giọng tiếng Việt mỗi khi sang lượt mới"
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium backdrop-blur-md transition cursor-pointer ${
+                  autoReadEnabled
+                    ? 'border-violet-400/50 bg-violet-500/20 text-violet-200'
+                    : 'border-white/10 bg-zinc-900/75 text-zinc-400 hover:border-white/25 hover:text-white'
+                }`}
+              >
+                <Radio className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  Tự đọc: {autoReadEnabled ? 'Bật' : 'Tắt'}
+                </span>
+              </button>
+            )}
             <AudioToggle />
           </div>
         </header>
+
+        {/* Item Used Toast */}
+        <AnimatePresence>
+          {itemToast && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-950/55 px-4 py-3 text-sm text-emerald-100 backdrop-blur-md"
+            >
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                <span>{itemToast}</span>
+              </div>
+              <button
+                type="button"
+                onClick={clearItemToast}
+                className="text-xs font-semibold text-emerald-300 underline hover:text-white cursor-pointer"
+              >
+                Đóng
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Error Toast */}
         <AnimatePresence>
@@ -116,15 +189,17 @@ export function GameScreen() {
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Left/Main Story Column */}
           <main className="space-y-4 lg:col-span-8">
-            {/* 16:9 Dynamic Scene Banner */}
+            {/* 16:9 Dynamic Visual Novel Scene Banner */}
             <StoryBanner
               sessionId={session.id}
+              world={session.world}
               turnNumber={latestTurn.turnNumber}
               imagePrompt={latestTurn.imagePrompt}
               location={latestTurn.location}
               currentAct={latestTurn.currentAct}
               mood={latestTurn.mood}
               npcPresent={latestTurn.npcPresent}
+              lowSanity={lowSanity}
             />
 
             {/* Dice Roller Animation & Result */}
@@ -153,7 +228,7 @@ export function GameScreen() {
               )}
             </AnimatePresence>
 
-            {/* Narrative Panel (Click to reveal instantly) */}
+            {/* Narrative Panel */}
             <div
               onClick={() => {
                 if (!isTypingDone) setDisplayedChars(fullText.length);
@@ -163,17 +238,53 @@ export function GameScreen() {
                 !isTypingDone ? 'cursor-pointer' : ''
               }`}
             >
-              {latestTurn.actionText && (
-                <div className="mb-3 flex items-center gap-2 border-b border-white/10 pb-2.5 text-xs text-zinc-400">
-                  <Sparkles className="h-3.5 w-3.5 text-violet-400" />
+              {/* Narrative Toolbar: Action & Voice Read Button */}
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5 text-xs text-zinc-400">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-400" />
                   <span className="truncate">
-                    Hành động:{' '}
-                    <strong className="text-zinc-200">
-                      {latestTurn.actionText}
-                    </strong>
+                    {latestTurn.actionText ? (
+                      <>
+                        Hành động:{' '}
+                        <strong className="text-zinc-200">
+                          {latestTurn.actionText}
+                        </strong>
+                      </>
+                    ) : (
+                      <strong className="text-zinc-200">
+                        Khởi đầu hành trình — Hồi 1
+                      </strong>
+                    )}
                   </span>
                 </div>
-              )}
+
+                {voiceNarrator.isSupported() && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleToggleSpeak();
+                    }}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                      isSpeaking
+                        ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                        : 'border-white/10 bg-zinc-950/70 text-zinc-300 hover:border-violet-400/50 hover:text-white'
+                    }`}
+                  >
+                    {isSpeaking ? (
+                      <>
+                        <Square className="h-3 w-3 fill-current" />
+                        <span>Dừng đọc</span>
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="h-3.5 w-3.5 text-violet-400" />
+                        <span>Nghe đọc</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
 
               <div className="space-y-3.5 text-[15px] leading-7 text-zinc-100 sm:text-base sm:leading-8">
                 {visibleText.split(/\n+/).map((paragraph, index) => (
@@ -242,7 +353,9 @@ export function GameScreen() {
                 choices={latestTurn.choices}
                 inventory={session.inventory}
                 disabled={isSubmittingAction}
-                onSelect={(text, risk) => submitAction(text, risk)}
+                onSelect={(text, risk, reqItem) =>
+                  submitAction(text, risk, reqItem)
+                }
               />
             )}
           </main>

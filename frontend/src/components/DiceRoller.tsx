@@ -78,13 +78,13 @@ export function DiceRoller({ isRolling, result }: DiceRollerProps) {
                   ? { repeat: Infinity, duration: 0.55, ease: 'linear' }
                   : { type: 'spring', stiffness: 320, damping: 18 }
               }
-              className={`flex h-12 w-12 items-center justify-center rounded-xl border font-mono-rpg text-xl font-bold shadow-inner ${
+              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border font-mono-rpg text-xl font-bold shadow-inner ${
                 isRolling
                   ? 'border-violet-400/50 bg-violet-500/20 text-violet-200'
                   : `${style?.border} bg-black/40 ${style?.text}`
               }`}
             >
-              {isRolling ? displayNumber : result?.roll}
+              {isRolling ? displayNumber : result?.total ?? result?.roll}
             </motion.div>
 
             <div>
@@ -100,23 +100,47 @@ export function DiceRoller({ isRolling, result }: DiceRollerProps) {
                 </p>
               ) : (
                 result && (
-                  <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                    <span
-                      className={`font-mono-rpg text-xs font-bold tracking-wider ${style?.text}`}
-                    >
-                      {style?.badge}
-                    </span>
-                    <span className="text-sm font-medium text-zinc-100">
-                      — {result.label}
-                    </span>
-                  </div>
+                  <>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                      <span
+                        className={`font-mono-rpg text-xs font-bold tracking-wider ${style?.text}`}
+                      >
+                        {style?.badge}
+                      </span>
+                      <span className="text-sm font-medium text-zinc-100">
+                        — {result.label}
+                      </span>
+                    </div>
+                    {result.modifier !== 0 && (
+                      <p className="mt-0.5 font-mono-rpg text-[11px] text-zinc-300/90">
+                        Gieo {result.roll}{' '}
+                        <span
+                          className={
+                            result.modifier > 0
+                              ? 'text-emerald-300'
+                              : 'text-rose-300'
+                          }
+                        >
+                          {result.modifier > 0
+                            ? `+ ${result.modifier}`
+                            : `- ${Math.abs(result.modifier)}`}
+                        </span>{' '}
+                        = {result.total}{' '}
+                        {result.bonusReason && (
+                          <span className="text-zinc-400">
+                            ({result.bonusReason})
+                          </span>
+                        )}
+                      </p>
+                    )}
+                  </>
                 )
               )}
             </div>
           </div>
 
           {!isRolling && result && (
-            <div className={style?.text}>
+            <div className={`shrink-0 ${style?.text}`}>
               {result.outcome === 'CRITICAL_SUCCESS' && (
                 <Sparkles className="h-6 w-6" />
               )}

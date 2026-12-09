@@ -5,6 +5,7 @@ import {
   RolledCharacter,
   SaveSummary,
   StartGamePayload,
+  UseItemResponse,
   WorldId,
 } from '../types/game';
 
@@ -52,13 +53,31 @@ export const gameApi = {
     sessionId: string,
     actionText: string,
     riskLevel: RiskLevel,
+    requiredItem?: string | null,
   ): Promise<ActionResponse> {
     const res = await fetch(`${API_BASE}/action`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId, actionText, riskLevel }),
+      body: JSON.stringify({
+        sessionId,
+        actionText,
+        riskLevel,
+        ...(requiredItem ? { requiredItem } : {}),
+      }),
     });
     return handleResponse<ActionResponse>(res);
+  },
+
+  async useItem(sessionId: string, itemName: string): Promise<UseItemResponse> {
+    const res = await fetch(
+      `${API_BASE}/${encodeURIComponent(sessionId)}/use-item`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemName }),
+      },
+    );
+    return handleResponse<UseItemResponse>(res);
   },
 
   async getSession(sessionId: string): Promise<GameSession> {

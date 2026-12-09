@@ -105,6 +105,7 @@ export function EndingScreen() {
           {latestTurn && (
             <StoryBanner
               sessionId={session.id}
+              world={session.world}
               turnNumber={latestTurn.turnNumber}
               imagePrompt={latestTurn.imagePrompt}
               location={latestTurn.location}

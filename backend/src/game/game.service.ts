@@ -6,7 +6,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { DiceService } from './dice.service';
 import { GeminiService } from './gemini.service';
-import { WORLDS } from './data/worlds.data';
+import { matchConsumableEffect, WORLDS } from './data/worlds.data';
 import { RANDOM_EVENTS, RandomEventDef } from './data/random-events.data';
 import { StartGameDto } from './dto/start-game.dto';
 import { ActionGameDto } from './dto/action-game.dto';
@@ -15,6 +15,7 @@ import {
   EndingType,
   GameChoice,
   NpcPresent,
+  RiskLevel,
   RolledCharacter,
   WorldId,
 } from './game.types';
@@ -54,6 +55,8 @@ export class GameService {
       genre: w.genre,
       summary: w.summary,
       startingLocation: w.startingLocation,
+      threatLabel: w.threatLabel,
+      secretKeyName: w.secretKeyName,
       acts: w.acts,
       endings: w.endings,
     }));
@@ -121,6 +124,8 @@ export class GameService {
         flaw: dto.flaw,
         hp,
         sanity,
+        threatLevel: 10,
+        hasSecretKey: false,
         turn: 1,
         currentAct: 1,
         location: aiResponse.location || worldConfig.startingLocation,
@@ -136,7 +141,11 @@ export class GameService {
             actionText: null,
             riskLevel: null,
             diceRoll: null,
+            diceModifier: 0,
+            diceTotal: null,
+            diceBonusReason: null,
             diceOutcome: null,
+            threatChange: 10,
             randomEvent: null,
             narrative: aiResponse.narrative,
             imagePrompt: aiResponse.imagePrompt,
@@ -194,13 +203,25 @@ export class GameService {
     }
 
     const world = session.world as WorldId;
+    const worldConfig = WORLDS[world];
     const nextTurn = session.turn + 1;
     const expectedAct = computeActForTurn(nextTurn);
+    const currentInventory = safeParseJson<string[]>(session.inventory, []);
+    const currentClues = safeParseJson<string[]>(session.clues, []);
 
-    // 1. Dice roll for MEDIUM, HIGH, CUSTOM
+    // 1. Compute real D20 modifiers from item, class/perk, sanity & threat
     let diceResult: DiceRollResult | null = null;
     if (this.diceService.shouldRollDice(dto.riskLevel)) {
-      diceResult = this.diceService.rollD20();
+      const { modifier, reason } = this.computeDiceModifier({
+        world,
+        characterClass: session.characterClass,
+        sanity: session.sanity,
+        threatLevel: session.threatLevel,
+        inventory: currentInventory,
+        actionText: dto.actionText,
+        requiredItem: dto.requiredItem ?? null,
+      });
+      diceResult = this.diceService.rollD20(modifier, reason);
     }
 
     // 2. 35% chance to trigger an unused random event
@@ -216,11 +237,13 @@ export class GameService {
       }
     }
 
-    const currentInventory = safeParseJson<string[]>(session.inventory, []);
-    const currentClues = safeParseJson<string[]>(session.clues, []);
+    // 3. Compute Threat Clock delta
+    const threatChange = this.computeThreatDelta(dto.riskLevel, diceResult);
+    const newThreatLevel = clamp(session.threatLevel + threatChange, 0, 100);
+
     const recentTurns = [...session.turns].reverse();
 
-    // 3. Call Gemini Game Master
+    // 4. Call Gemini Game Master
     const aiResponse = await this.geminiService.generateNextTurn({
       playerName: session.playerName,
       world,
@@ -230,6 +253,8 @@ export class GameService {
       flaw: session.flaw,
       hp: session.hp,
       sanity: session.sanity,
+      threatLevel: newThreatLevel,
+      hasSecretKey: session.hasSecretKey,
       turn: nextTurn,
       expectedAct,
       location: session.location,
@@ -250,14 +275,40 @@ export class GameService {
       randomEvent: triggeredEvent?.description ?? null,
     });
 
-    // 4. Compute updated stats
+    // 5. Compute updated stats & Secret Key unlock
     const newHp = clamp(session.hp + aiResponse.hpChange, 0, 100);
     const newSanity = clamp(session.sanity + aiResponse.sanityChange, 0, 100);
+
+    const itemsAdded = [...aiResponse.itemsAdded];
+    let hasSecretKey = session.hasSecretKey;
+
+    // Unlock Secret Key on Act 2 Critical Success or discovering the secret item
+    if (
+      !hasSecretKey &&
+      expectedAct === 2 &&
+      diceResult?.outcome === 'CRITICAL_SUCCESS'
+    ) {
+      hasSecretKey = true;
+      if (!itemsAdded.includes(worldConfig.secretKeyName)) {
+        itemsAdded.push(worldConfig.secretKeyName);
+      }
+    }
+
     const updatedInventory = this.applyInventoryChanges(
       currentInventory,
-      aiResponse.itemsAdded,
+      itemsAdded,
       aiResponse.itemsRemoved,
     );
+
+    if (
+      !hasSecretKey &&
+      updatedInventory.some(
+        (i) => i.toLowerCase() === worldConfig.secretKeyName.toLowerCase(),
+      )
+    ) {
+      hasSecretKey = true;
+    }
+
     const updatedClues =
       aiResponse.newClue && !currentClues.includes(aiResponse.newClue)
         ? [...currentClues, aiResponse.newClue]
@@ -267,11 +318,15 @@ export class GameService {
     if (newHp <= 0 || newSanity <= 0) {
       endingType = 'BAD';
     } else if (nextTurn >= 15 && endingType === 'NONE') {
-      endingType = updatedClues.length >= 3 ? 'TRUE' : 'DARK';
+      if (hasSecretKey) {
+        endingType = 'SECRET';
+      } else {
+        endingType = updatedClues.length >= 3 ? 'TRUE' : 'DARK';
+      }
     }
     const isCompleted = endingType !== 'NONE';
 
-    // 5. Persist in DB transaction
+    // 6. Persist in DB transaction
     const [savedTurn, updatedSession] = await this.prisma.$transaction([
       this.prisma.gameTurn.create({
         data: {
@@ -280,7 +335,11 @@ export class GameService {
           actionText: dto.actionText.trim(),
           riskLevel: dto.riskLevel,
           diceRoll: diceResult?.roll ?? null,
+          diceModifier: diceResult?.modifier ?? 0,
+          diceTotal: diceResult?.total ?? null,
+          diceBonusReason: diceResult?.bonusReason ?? null,
           diceOutcome: diceResult?.outcome ?? null,
+          threatChange,
           randomEvent: triggeredEvent?.description ?? null,
           narrative: aiResponse.narrative,
           imagePrompt: aiResponse.imagePrompt,
@@ -293,7 +352,7 @@ export class GameService {
           hpChange: aiResponse.hpChange,
           sanityChange: aiResponse.sanityChange,
           statReason: aiResponse.statReason ?? null,
-          itemsAdded: JSON.stringify(aiResponse.itemsAdded),
+          itemsAdded: JSON.stringify(itemsAdded),
           itemsRemoved: JSON.stringify(aiResponse.itemsRemoved),
           newClue: aiResponse.newClue ?? null,
           choices: JSON.stringify(isCompleted ? [] : aiResponse.choices),
@@ -305,6 +364,8 @@ export class GameService {
         data: {
           hp: newHp,
           sanity: newSanity,
+          threatLevel: newThreatLevel,
+          hasSecretKey,
           turn: nextTurn,
           currentAct: aiResponse.currentAct || expectedAct,
           location: aiResponse.location || session.location,
@@ -324,6 +385,57 @@ export class GameService {
       currentTurn: this.formatTurn(savedTurn),
       diceResult,
       randomEvent: triggeredEvent?.description ?? null,
+    };
+  }
+
+  async useItem(sessionId: string, itemName: string) {
+    const session = await this.prisma.gameSession.findUnique({
+      where: { id: sessionId },
+    });
+    if (!session) {
+      throw new NotFoundException('Không tìm thấy phiên chơi.');
+    }
+    if (session.isCompleted) {
+      throw new BadRequestException('Phiên chơi đã kết thúc.');
+    }
+
+    const inventory = safeParseJson<string[]>(session.inventory, []);
+    const targetIdx = inventory.findIndex(
+      (i) => i.trim().toLowerCase() === itemName.trim().toLowerCase(),
+    );
+    if (targetIdx === -1) {
+      throw new BadRequestException('Vật phẩm không có trong túi đồ.');
+    }
+
+    const effect = matchConsumableEffect(inventory[targetIdx]);
+    if (!effect) {
+      throw new BadRequestException(
+        'Vật phẩm này là đạo cụ cốt truyện, không thể tiêu hao trực tiếp.',
+      );
+    }
+
+    const updatedInventory = inventory.filter((_, idx) => idx !== targetIdx);
+    const newHp = clamp(session.hp + effect.hpDelta, 0, 100);
+    const newSanity = clamp(session.sanity + effect.sanityDelta, 0, 100);
+    const newThreat = clamp(session.threatLevel + effect.threatDelta, 0, 100);
+
+    await this.prisma.gameSession.update({
+      where: { id: sessionId },
+      data: {
+        hp: newHp,
+        sanity: newSanity,
+        threatLevel: newThreat,
+        inventory: JSON.stringify(updatedInventory),
+      },
+    });
+
+    const fullSession = await this.getSession(sessionId);
+    return {
+      session: fullSession,
+      message: effect.message,
+      hpDelta: effect.hpDelta,
+      sanityDelta: effect.sanityDelta,
+      threatDelta: effect.threatDelta,
     };
   }
 
@@ -358,6 +470,8 @@ export class GameService {
       characterClass: s.characterClass,
       hp: s.hp,
       sanity: s.sanity,
+      threatLevel: s.threatLevel,
+      hasSecretKey: s.hasSecretKey,
       turn: s.turn,
       currentAct: s.currentAct,
       location: s.location,
@@ -378,6 +492,79 @@ export class GameService {
     }
     await this.prisma.gameSession.delete({ where: { id: sessionId } });
     return { deleted: true, sessionId };
+  }
+
+  private computeDiceModifier(params: {
+    world: WorldId;
+    characterClass: string;
+    sanity: number;
+    threatLevel: number;
+    inventory: string[];
+    actionText: string;
+    requiredItem: string | null;
+  }): { modifier: number; reason: string | null } {
+    let modifier = 0;
+    const reasons: string[] = [];
+    const lowerAction = params.actionText.toLowerCase();
+    const invLower = new Set(params.inventory.map((i) => i.trim().toLowerCase()));
+
+    // +3 if player owns the choice's required item
+    if (
+      params.requiredItem &&
+      invLower.has(params.requiredItem.trim().toLowerCase())
+    ) {
+      modifier += 3;
+      reasons.push(`+3 ${params.requiredItem}`);
+    }
+
+    // +2 if action matches character class specialty keywords
+    const classDef = WORLDS[params.world].classes.find(
+      (c) => c.name === params.characterClass,
+    );
+    if (
+      classDef &&
+      classDef.keywords.some((kw) => lowerAction.includes(kw))
+    ) {
+      modifier += 2;
+      reasons.push(`+2 Sở trường`);
+    }
+
+    // -2 if sanity is critically low
+    if (params.sanity < 35) {
+      modifier -= 2;
+      reasons.push('-2 Hoảng loạn');
+    }
+
+    // -1 if threat clock is very high
+    if (params.threatLevel >= 80) {
+      modifier -= 1;
+      reasons.push('-1 Áp lực cao');
+    }
+
+    return {
+      modifier,
+      reason: reasons.length > 0 ? reasons.join(', ') : null,
+    };
+  }
+
+  private computeThreatDelta(
+    riskLevel: RiskLevel,
+    diceResult: DiceRollResult | null,
+  ): number {
+    if (riskLevel === 'LOW') {
+      return 14; // Playing safe lets the clock close in
+    }
+    if (!diceResult) return 6;
+    switch (diceResult.outcome) {
+      case 'CRITICAL_SUCCESS':
+        return -8; // Breakthrough buys time
+      case 'SUCCESS':
+        return 4;
+      case 'FAIL':
+        return 10;
+      case 'CRITICAL_FAIL':
+        return 16;
+    }
   }
 
   private applyInventoryChanges(
@@ -408,7 +595,11 @@ export class GameService {
       actionText: t.actionText,
       riskLevel: t.riskLevel,
       diceRoll: t.diceRoll,
+      diceModifier: t.diceModifier ?? 0,
+      diceTotal: t.diceTotal ?? t.diceRoll,
+      diceBonusReason: t.diceBonusReason ?? null,
       diceOutcome: t.diceOutcome,
+      threatChange: t.threatChange ?? 0,
       randomEvent: t.randomEvent,
       narrative: t.narrative,
       imagePrompt: t.imagePrompt,
@@ -429,17 +620,22 @@ export class GameService {
   }
 
   private formatSession(s: any) {
+    const worldCfg = WORLDS[s.world as WorldId];
     return {
       id: s.id,
       playerName: s.playerName,
       world: s.world as WorldId,
-      worldTitle: WORLDS[s.world as WorldId]?.title ?? s.world,
+      worldTitle: worldCfg?.title ?? s.world,
+      threatLabel: worldCfg?.threatLabel ?? 'Áp lực',
+      secretKeyName: worldCfg?.secretKeyName ?? 'Chìa khóa Bí mật',
       characterClass: s.characterClass,
       classDescription: s.classDescription,
       perk: s.perk,
       flaw: s.flaw,
       hp: s.hp,
       sanity: s.sanity,
+      threatLevel: s.threatLevel ?? 0,
+      hasSecretKey: Boolean(s.hasSecretKey),
       turn: s.turn,
       currentAct: s.currentAct,
       location: s.location,
